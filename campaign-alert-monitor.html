@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Campaign Watch: Budget Burn &amp; Claim-Rate Alerting · Ashique George</title>
+<meta name="description" content="A working campaign monitoring tool: SQL alert rules on synthetic reward-campaign data, Slack and email alerts with de-duplication, and a root-cause drill-down by channel.">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #0A0F1E;
+    --navy2: #0D1526;
+    --navy3: #111B31;
+    --blue: #1E6BFF;
+    --cyan: #00D4FF;
+    --white: #F0F4FF;
+    --body: #B0BBCC;
+    --gray: #8892A4;
+    --gray2: #1C2438;
+    --border: rgba(30,107,255,0.15);
+    --border-strong: rgba(30,107,255,0.4);
+    /* chart roles (dark steps of the reference palette) */
+    --series-1: #338ced;
+    --neg: #eb6263;
+    --ref: #8892A4;
+    /* status palette: always paired with icon + label */
+    --s-good: #0aac23;
+    --s-warn: #fbb315;
+    --s-serious: #f18a59;
+    --s-crit: #dc3c3d;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--navy); color: var(--white);
+    font-family: 'DM Sans', sans-serif; line-height: 1.6;
+    overflow-x: hidden;
+  }
+  a { color: var(--cyan); }
+  .mono { font-family: 'DM Mono', monospace; }
+
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.1rem 4rem;
+    background: rgba(10,15,30,0.85); backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.1rem; color: var(--white); text-decoration: none; }
+  .nav-logo span { color: var(--blue); }
+  .nav-links { display: flex; gap: 2rem; list-style: none; }
+  .nav-links a {
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--gray);
+    text-decoration: none; letter-spacing: 0.08em; text-transform: uppercase; transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--blue); }
+
+  section { padding: 5.5rem 4rem; max-width: 1320px; margin: 0 auto; }
+  .band { background: var(--navy2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .section-tag {
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--blue);
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+  .section-tag::after { content: ''; flex: 1; max-width: 60px; height: 1px; background: var(--blue); }
+  h2 {
+    font-family: 'Syne', sans-serif; font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+    font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 1.25rem;
+  }
+  h3 { font-family: 'Syne', sans-serif; font-size: 1.15rem; font-weight: 700; margin-bottom: .6rem; }
+  .lede { color: var(--body); font-weight: 300; font-size: 1.05rem; max-width: 780px; margin-bottom: 2.5rem; }
+  p { color: var(--body); font-weight: 300; }
+  strong { color: var(--white); font-weight: 500; }
+  code, .code { font-family: 'DM Mono', monospace; font-size: .85em; color: var(--cyan); }
+
+  .card { background: var(--navy2); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+  .band .card { background: var(--navy3); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; }
+  .kicker {
+    font-family: 'DM Mono', monospace; font-size: .66rem; color: var(--cyan);
+    letter-spacing: .1em; text-transform: uppercase; margin-bottom: .6rem;
+  }
+  .pill {
+    display: inline-block; font-family: 'DM Mono', monospace; font-size: .64rem;
+    letter-spacing: .06em; text-transform: uppercase; padding: .25rem .6rem; border-radius: 100px;
+    border: 1px solid var(--border-strong); color: var(--cyan); background: rgba(0,212,255,.06);
+  }
+  .note {
+    font-family: 'DM Mono', monospace; font-size: .7rem; color: var(--gray);
+    border-left: 2px solid var(--s-warn); padding: .5rem .9rem; margin-top: 1.25rem; background: rgba(255,181,71,.05);
+  }
+  ul.clean { list-style: none; }
+  ul.clean li { position: relative; padding-left: 1.1rem; margin-bottom: .5rem; color: var(--body); font-weight: 300; font-size: .92rem; }
+  ul.clean li::before { content: '→'; position: absolute; left: 0; color: var(--blue); font-size: .8rem; top: .1rem; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: .5rem; padding: .8rem 1.35rem; border-radius: 8px;
+    font-family: 'DM Mono', monospace; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
+    text-decoration: none; transition: all .2s; cursor: pointer; border: 1px solid var(--border-strong);
+    background: transparent; color: var(--white);
+  }
+  .btn.primary { background: var(--blue); border-color: var(--blue); }
+  .btn:hover { transform: translateY(-2px); border-color: var(--cyan); }
+  .btn.sm { padding: .5rem .85rem; font-size: .66rem; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+  /* HERO */
+  #hero { padding-top: 9rem; padding-bottom: 3.5rem; }
+  .hero-eyebrow { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  h1 {
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: clamp(2.3rem, 5.4vw, 4.2rem); line-height: 1.03; letter-spacing: -0.035em; margin-bottom: 1.5rem;
+  }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--blue), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tldr { margin-top: 2.5rem; }
+  .tldr .card { padding: 1.3rem 1.4rem; }
+  .tldr .num { font-family: 'DM Mono', monospace; font-size: .66rem; color: var(--blue); letter-spacing: .1em; margin-bottom: .5rem; }
+  .tldr p { font-size: .88rem; }
+  .jump { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem; }
+
+  /* STATUS */
+  .sev { display: inline-flex; align-items: center; gap: .35rem; font-family: 'DM Mono', monospace; font-size: .66rem; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; color: var(--white); }
+  .sev i { font-style: normal; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: .6rem; color: #0A0F1E; font-weight: 700; }
+  .sev.s0 i { background: var(--s-good); } .sev.s1 i { background: var(--s-warn); } .sev.s2 i { background: var(--s-serious); } .sev.s3 i { background: var(--s-crit); color: #fff; }
+  .sev.ended i { background: var(--gray2); color: var(--gray); }
+
+  /* CONTROL BAR */
+  .controls {
+    position: sticky; top: 61px; z-index: 50;
+    display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;
+    background: rgba(13,21,38,.94); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-strong); border-radius: 12px; padding: .9rem 1.2rem; margin-bottom: 1.5rem;
+  }
+  .clock { min-width: 170px; }
+  .clock .d { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.2rem; line-height: 1.1; }
+  .clock .s { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); letter-spacing: .06em; text-transform: uppercase; }
+  .scrub { flex: 1; min-width: 200px; }
+  .scrub input { width: 100%; accent-color: var(--blue); }
+  .scrub .ticks { display: flex; justify-content: space-between; font-family: 'DM Mono', monospace; font-size: .58rem; color: var(--gray); }
+  .ctl-btns { display: flex; gap: .5rem; }
+
+  /* KPIs */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+  .kpi { background: var(--navy2); border: 1px solid var(--border); border-radius: 12px; padding: 1.1rem 1.25rem; }
+  .kpi .lbl { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); letter-spacing: .08em; text-transform: uppercase; }
+  .kpi .big { font-family: 'Syne', sans-serif; font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+  .kpi .sub { font-size: .8rem; color: var(--body); font-weight: 300; }
+  .kpi .sevrow { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: .2rem; }
+
+  /* MAIN DASH GRID */
+  .dash { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+  .panel { background: var(--navy2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .panel-h { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 1.2rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .panel-h h3 { margin: 0; font-size: 1rem; }
+  .panel-h .hint { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); letter-spacing: .05em; }
+
+  .tbl-wrap { overflow-x: auto; }
+  table.data { width: 100%; border-collapse: collapse; font-size: .84rem; }
+  table.data th, table.data td { text-align: left; padding: .7rem .8rem; border-bottom: 1px solid var(--border); color: var(--body); font-weight: 300; vertical-align: middle; }
+  table.data th { font-family: 'DM Mono', monospace; font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); font-weight: 400; white-space: nowrap; }
+  table.data td.r, table.data th.r { text-align: right; font-family: 'DM Mono', monospace; }
+  table.camps tbody tr { cursor: pointer; transition: background .15s; }
+  table.camps tbody tr:hover { background: rgba(30,107,255,.06); }
+  table.camps tbody tr.sel { background: rgba(30,107,255,.12); box-shadow: inset 3px 0 0 var(--blue); }
+  .cname { color: var(--white); font-weight: 500; }
+  .cteam { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); }
+  .burn { width: 130px; }
+  .burn .track { height: 8px; background: var(--gray2); border-radius: 4px; position: relative; margin-bottom: .3rem; }
+  .burn .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series-1); border-radius: 0 4px 4px 0; }
+  .burn .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--white); border-radius: 1px; }
+  .burn .txt { font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--body); white-space: nowrap; }
+  .delta { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); display: block; }
+  .legend-inline { display: flex; gap: 1rem; align-items: center; font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--gray); }
+  .legend-inline .sw { display: inline-block; width: 18px; height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); vertical-align: middle; margin-right: .35rem; }
+  .legend-inline .tk { display: inline-block; width: 2px; height: 12px; background: var(--white); vertical-align: middle; margin-right: .35rem; }
+
+  /* FEED */
+  .tabs { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 100px; padding: 3px; background: var(--navy3); }
+  .tabs button { border: none; background: none; color: var(--gray); padding: .38rem .85rem; border-radius: 100px; cursor: pointer; font-family: 'DM Mono', monospace; font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; }
+  .tabs button.on { background: var(--blue); color: #fff; }
+  .feed { max-height: 640px; overflow-y: auto; padding: .4rem 0; }
+  .feed::-webkit-scrollbar { width: 6px; } .feed::-webkit-scrollbar-thumb { background: var(--gray2); border-radius: 3px; }
+  .chan { font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--gray); padding: .5rem 1.2rem .2rem; letter-spacing: .04em; }
+  .slack { display: grid; grid-template-columns: 34px 1fr; gap: .7rem; padding: .75rem 1.2rem; border-bottom: 1px solid rgba(30,107,255,.07); }
+  .slack.new { animation: flash 1.6s ease; }
+  @keyframes flash { 0% { background: rgba(0,212,255,.16); } 100% { background: transparent; } }
+  .slack .av { width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, var(--blue), var(--cyan)); display: grid; place-items: center; font-family: 'Syne', sans-serif; font-weight: 800; font-size: .72rem; color: #fff; }
+  .slack .who { font-size: .82rem; color: var(--white); font-weight: 600; }
+  .slack .who .app { font-family: 'DM Mono', monospace; font-size: .55rem; background: var(--gray2); color: var(--gray); padding: .05rem .3rem; border-radius: 3px; margin: 0 .35rem; font-weight: 400; }
+  .slack .who time { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); font-weight: 400; }
+  .att { border-left: 4px solid var(--gray); padding: .15rem 0 .15rem .75rem; margin-top: .35rem; }
+  .att.s1 { border-color: var(--s-warn); } .att.s2 { border-color: var(--s-serious); } .att.s3 { border-color: var(--s-crit); }
+  .att .t { font-size: .86rem; color: var(--white); font-weight: 600; line-height: 1.35; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .att .m { font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--cyan); margin: .15rem 0 .3rem; }
+  .att p { font-size: .8rem; line-height: 1.5; }
+  .att .acts { display: flex; gap: .45rem; margin-top: .55rem; flex-wrap: wrap; }
+  .att .acts button { background: var(--navy3); border: 1px solid var(--border-strong); color: var(--white); font-family: 'DM Sans', sans-serif; font-size: .74rem; padding: .3rem .7rem; border-radius: 6px; cursor: pointer; }
+  .att .acts button:hover { border-color: var(--cyan); }
+  .att .acked { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--s-good); align-self: center; }
+  .esc { font-family: 'DM Mono', monospace; font-size: .58rem; color: var(--s-crit); border: 1px solid rgba(220,60,61,.5); padding: 0 .35rem; border-radius: 3px; text-transform: uppercase; letter-spacing: .05em; }
+  .resolved { padding: .45rem 1.2rem .45rem 3.9rem; font-family: 'DM Mono', monospace; font-size: .66rem; color: var(--gray); border-bottom: 1px solid rgba(30,107,255,.07); }
+  .resolved b { color: var(--s-good); font-weight: 400; }
+  .empty { padding: 2rem 1.2rem; text-align: center; font-size: .85rem; color: var(--gray); }
+
+  .email { padding: 1rem 1.2rem; font-size: .84rem; }
+  .email .hdr { font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--gray); line-height: 1.8; border-bottom: 1px solid var(--border); padding-bottom: .6rem; margin-bottom: .8rem; }
+  .email .hdr b { color: var(--white); font-weight: 400; }
+  .email table.data td, .email table.data th { padding: .45rem .4rem; font-size: .76rem; }
+  .send-row { display: flex; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; }
+  .send-row input { flex: 1; min-width: 160px; background: var(--navy3); border: 1px solid var(--border-strong); border-radius: 6px; color: var(--white); padding: .5rem .7rem; font-family: 'DM Mono', monospace; font-size: .7rem; }
+  .send-msg { font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--gray); margin-top: .5rem; min-height: 1em; }
+
+  /* DRILL-DOWN */
+  .drill-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+  .drill-h select { background: var(--navy3); border: 1px solid var(--border-strong); color: var(--white); border-radius: 8px; padding: .55rem .8rem; font-family: 'DM Sans', sans-serif; font-size: .9rem; }
+  .alert-chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+  .achip { background: var(--navy3); border: 1px solid var(--border); border-radius: 8px; padding: .45rem .7rem; cursor: pointer; color: var(--body); font-family: 'DM Sans', sans-serif; font-size: .78rem; display: flex; gap: .5rem; align-items: center; }
+  .achip.on { border-color: var(--cyan); color: var(--white); background: rgba(0,212,255,.06); }
+  .achip small { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--gray); }
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1.25rem; }
+  .chart-card { background: var(--navy3); border: 1px solid var(--border); border-radius: 12px; padding: 1.1rem 1.1rem .6rem; position: relative; }
+  .chart-card h4 { font-family: 'Syne', sans-serif; font-size: .95rem; margin-bottom: .1rem; }
+  .chart-card .cap { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--gray); letter-spacing: .04em; margin-bottom: .4rem; }
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  svg.chart text { font-family: 'DM Mono', monospace; font-size: 10px; fill: var(--gray); }
+  svg.chart text.lab { fill: var(--white); font-size: 10.5px; }
+  .rca { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; margin-top: 1.25rem; }
+  .verdict { border-color: var(--border-strong); background: linear-gradient(135deg, rgba(30,107,255,.12), rgba(0,212,255,.03)); }
+  .verdict .kicker { margin-bottom: .4rem; }
+  .verdict h3 { font-size: 1.25rem; line-height: 1.25; }
+  .verdict p { font-size: .9rem; margin-bottom: .8rem; }
+  .verdict .act { border-top: 1px solid var(--border); padding-top: .8rem; margin-top: .4rem; }
+  details.sql { margin-top: .8rem; }
+  details.sql summary { cursor: pointer; font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--cyan); letter-spacing: .06em; text-transform: uppercase; list-style: none; }
+  details.sql summary::before { content: '▸ '; }
+  details.sql[open] summary::before { content: '▾ '; }
+  pre { background: #070B16; border: 1px solid var(--border); border-radius: 8px; padding: .9rem 1rem; overflow-x: auto; font-family: 'DM Mono', monospace; font-size: .72rem; line-height: 1.6; color: #C9D4E8; margin-top: .6rem; white-space: pre; }
+  pre .kw { color: #7FB2FF; } pre .pm { color: var(--s-warn); } pre .cm { color: var(--gray); font-style: italic; }
+
+  .tip {
+    position: fixed; pointer-events: none; z-index: 300; background: #070B16; border: 1px solid var(--border-strong);
+    border-radius: 8px; padding: .55rem .7rem; font-size: .76rem; color: var(--white); min-width: 150px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.45); opacity: 0; transition: opacity .12s;
+  }
+  .tip.on { opacity: 1; }
+  .tip .th { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--gray); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
+  .tip .tr { display: flex; justify-content: space-between; gap: 1rem; font-family: 'DM Mono', monospace; font-size: .7rem; color: var(--body); }
+  .tip .tr b { color: var(--white); font-weight: 400; }
+
+  /* RULES */
+  .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem; }
+  .rule .rh { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; margin-bottom: .4rem; }
+  .rule h3 { font-size: 1rem; margin: 0; }
+  .rule p { font-size: .84rem; margin-bottom: .8rem; }
+  .rule .fields { display: flex; gap: .75rem; flex-wrap: wrap; }
+  .rule label { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--gray); letter-spacing: .06em; text-transform: uppercase; display: flex; flex-direction: column; gap: .25rem; }
+  .rule input { width: 92px; background: var(--navy); border: 1px solid var(--border-strong); border-radius: 6px; color: var(--white); padding: .4rem .5rem; font-family: 'DM Mono', monospace; font-size: .8rem; }
+  .rule .fires { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); margin-top: .7rem; }
+  .rule .fires b { color: var(--white); font-weight: 400; }
+
+  /* SQL CONSOLE */
+  .console { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+  .console textarea {
+    width: 100%; min-height: 300px; resize: vertical; background: #070B16; border: 1px solid var(--border-strong); border-radius: 8px;
+    color: #C9D4E8; font-family: 'DM Mono', monospace; font-size: .74rem; line-height: 1.6; padding: .9rem 1rem; tab-size: 2;
+  }
+  .console select { background: var(--navy3); border: 1px solid var(--border-strong); color: var(--white); border-radius: 8px; padding: .5rem .7rem; font-family: 'DM Sans', sans-serif; font-size: .82rem; flex: 1; min-width: 0; }
+  .console .bar { display: flex; gap: .6rem; margin-bottom: .7rem; align-items: center; }
+  .params { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); margin-top: .5rem; line-height: 1.7; }
+  .params b { color: var(--s-warn); font-weight: 400; }
+  .result { max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .result table.data td, .result table.data th { padding: .45rem .6rem; font-size: .74rem; white-space: nowrap; }
+  .result table.data th { position: sticky; top: 0; background: var(--navy3); }
+  .result .err { color: var(--s-crit); font-family: 'DM Mono', monospace; font-size: .74rem; padding: 1rem; }
+  .result-meta { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); margin-top: .5rem; }
+
+  /* PIPELINE */
+  .pipe { display: grid; grid-template-columns: repeat(6, 1fr); gap: .75rem; }
+  .pstep { background: var(--navy3); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; position: relative; }
+  .pstep:not(:last-child)::after { content: '→'; position: absolute; right: -.68rem; top: 50%; transform: translateY(-50%); color: var(--blue); z-index: 2; font-size: .9rem; }
+  .pstep .n { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--blue); letter-spacing: .1em; }
+  .pstep h4 { font-size: .9rem; margin: .3rem 0 .35rem; font-weight: 500; }
+  .pstep p { font-size: .78rem; }
+
+  .loading { position: fixed; inset: 0; background: var(--navy); z-index: 500; display: grid; place-items: center; font-family: 'DM Mono', monospace; font-size: .75rem; color: var(--gray); letter-spacing: .08em; text-transform: uppercase; transition: opacity .4s; }
+  .loading.gone { opacity: 0; pointer-events: none; }
+  .loading .err { color: var(--s-crit); text-transform: none; letter-spacing: 0; max-width: 480px; text-align: center; line-height: 1.6; }
+
+  footer {
+    padding: 2rem 4rem; border-top: 1px solid var(--border);
+    font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--gray); line-height: 1.7;
+    display: flex; justify-content: space-between; gap: 2rem; flex-wrap: wrap;
+  }
+  footer a { color: var(--gray); }
+
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s, transform .6s; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (max-width: 1100px) {
+    nav { padding: 1rem 2rem; }
+    section { padding: 4.5rem 2rem; }
+    .dash, .rca, .console { grid-template-columns: minmax(0, 1fr); }
+    .grid-4, .kpis { grid-template-columns: repeat(2, 1fr); }
+    .rules { grid-template-columns: repeat(2, 1fr); }
+    .pipe { grid-template-columns: repeat(3, 1fr); }
+    .pstep::after { display: none; }
+    .feed { max-height: 460px; }
+    footer { padding: 1.5rem 2rem; }
+  }
+  @media (max-width: 768px) {
+    .nav-links { display: none; }
+    section { padding: 3.5rem 1.1rem; }
+    #hero { padding-top: 7rem; }
+    .controls { top: 57px; gap: .75rem; padding: .7rem .9rem; }
+    .clock { min-width: 0; }
+    .grid-2, .grid-3, .grid-4, .rules, .charts, .pipe { grid-template-columns: minmax(0, 1fr); }
+    .scrub { flex-basis: 100%; order: 3; }
+    .controls { position: static; }
+    .panel-h .legend-inline { display: none; }
+    .kpi .big { font-size: 1.5rem; }
+    footer { padding: 1.5rem 1.1rem; }
+  }
+  @media (max-width: 480px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .kpi { padding: .8rem .9rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading">Loading SQLite in your browser…</div>
+
+<nav>
+  <a class="nav-logo" href="index.html">AG<span>.</span></a>
+  <ul class="nav-links">
+    <li><a href="#dashboard">Dashboard</a></li>
+    <li><a href="#rootcause">Root cause</a></li>
+    <li><a href="#rules">Rules</a></li>
+    <li><a href="#sql">SQL</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="index.html#projects">← Portfolio</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-eyebrow">
+    <span class="pill">Working demo</span>
+    <span class="pill">SQL alert rules</span>
+    <span class="pill">Slack + email</span>
+    <span class="pill">Synthetic data</span>
+  </div>
+  <h1>Catch a campaign going wrong<br><em>before the budget does.</em></h1>
+  <p class="lede">A rewards campaign can drain its budget in a weekend because of a leaked code, or burn nothing for weeks behind a broken link. Nobody notices until the finance review. This is a working version of the alert system I built at CRED. SQL rules check eight live campaigns every day. When a rule fires, it posts to Slack or sends an email, and each alert opens a drill-down that shows <strong>why</strong> it fired.</p>
+  <div class="grid-4 tldr">
+    <div class="card"><div class="num">01 · MONITOR</div><p>Tracks budget burn against the calendar, claim rate against a 7-day baseline, and expiry dates for vouchers and campaigns.</p></div>
+    <div class="card"><div class="num">02 · ALERT</div><p>Six SQL rules with thresholds you can tune. Alerts are de-duplicated. One fires per issue, it escalates if things get worse, and it resolves on its own when they recover.</p></div>
+    <div class="card"><div class="num">03 · DIAGNOSE</div><p>Every alert links to a channel-level breakdown that names the likely cause, such as a code leak, a broken deep link or a partner surge, and suggests a next step.</p></div>
+    <div class="card"><div class="num">04 · INSPECT</div><p>A real SQLite database runs in your browser. Every rule's SQL is shown, and you can edit and run it in the console.</p></div>
+  </div>
+  <div class="jump">
+    <a class="btn primary" href="#dashboard" id="heroPlay">▶ Play the 30 days</a>
+    <a class="btn" href="#sql">Open the SQL console</a>
+  </div>
+  <div class="note">All campaigns, numbers and teams on this page are made up, generated in your browser from a fixed seed. Alerts are simulated in the feed. You can also send one to a real Slack channel or email it to yourself.</div>
+</section>
+
+<!-- DASHBOARD -->
+<div class="band">
+<section id="dashboard">
+  <div class="section-tag">Live dashboard</div>
+  <h2>Thirty days before Diwali,<br>eight campaigns.</h2>
+  <p class="lede">Scrub through the days or press play. The rules run against the data available on each day, so alerts appear on the day a real job would have caught the problem. Click any campaign or alert to see its root cause.</p>
+
+  <div class="controls">
+    <div class="clock"><div class="d" id="clockDay">Day 13</div><div class="s" id="clockDate">—</div></div>
+    <div class="ctl-btns">
+      <button class="btn sm" id="bPrev" title="Previous day" aria-label="Previous day">◀</button>
+      <button class="btn sm primary" id="bPlay" aria-label="Play">▶ Play</button>
+      <button class="btn sm" id="bNext" title="Next day" aria-label="Next day">▶</button>
+    </div>
+    <div class="scrub">
+      <input type="range" id="dayRange" min="3" max="30" value="13" aria-label="Simulation day">
+      <div class="ticks"><span>Day 3</span><span>Day 15</span><span>Day 30 · Diwali</span></div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Live campaigns</div><div class="big" id="kLive">–</div><div class="sub" id="kLiveSub"></div></div>
+    <div class="kpi"><div class="lbl">Budget spent</div><div class="big" id="kSpent">–</div><div class="sub" id="kSpentSub"></div></div>
+    <div class="kpi"><div class="lbl">Claim rate today</div><div class="big" id="kRate">–</div><div class="sub" id="kRateSub"></div></div>
+    <div class="kpi"><div class="lbl">Open alerts</div><div class="big" id="kAlerts">–</div><div class="sevrow" id="kAlertsSub"></div></div>
+  </div>
+
+  <div class="dash">
+    <div class="panel">
+      <div class="panel-h">
+        <h3>Campaigns</h3>
+        <div class="legend-inline"><span><span class="sw"></span>Budget spent</span><span><span class="tk"></span>Time elapsed</span></div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="data camps">
+          <thead><tr><th>Campaign</th><th class="r">Spent / budget</th><th>Burn vs time</th><th class="r">Claim rate</th><th class="r">Ends</th><th>Status</th></tr></thead>
+          <tbody id="campRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">
+        <h3>Alerts</h3>
+        <div class="tabs" role="tablist">
+          <button class="on" data-feed="slack" role="tab" aria-selected="true">Slack</button>
+          <button data-feed="email" role="tab" aria-selected="false">Email digest</button>
+        </div>
+      </div>
+      <div id="feedSlack">
+        <div class="chan"># campaign-alerts · daily run at 09:00</div>
+        <div class="feed" id="feed"></div>
+      </div>
+      <div id="feedEmail" hidden></div>
+    </div>
+  </div>
+</section>
+</div>
+
+<!-- ROOT CAUSE -->
+<section id="rootcause">
+  <div class="section-tag">Root cause</div>
+  <div class="drill-h">
+    <div>
+      <h2 style="margin-bottom:.4rem">Why did it fire?</h2>
+      <p style="max-width:640px">An alert only says that something changed. The drill-down compares each channel's claims and claim rate on the days the alert fired with a normal period, then names the channel that explains most of the change. For a claim-rate alert, the normal period is the week before. For a budget alert, it is the campaign's launch week, because by the time pace crosses the threshold, the week before already includes the problem.</p>
+    </div>
+    <label class="mono" style="font-size:.62rem;color:var(--gray);letter-spacing:.06em;text-transform:uppercase;display:flex;flex-direction:column;gap:.35rem">Campaign
+      <select id="campSelect"></select>
+    </label>
+  </div>
+  <div class="alert-chips" id="alertChips"></div>
+  <div class="charts">
+    <div class="chart-card"><h4>Budget burn</h4><div class="cap">Cumulative spend vs an even spend to the end date</div><div id="chBurn"></div></div>
+    <div class="chart-card"><h4>Claim rate</h4><div class="cap">Claims ÷ offer views, each day, vs the trailing 7-day average</div><div id="chRate"></div></div>
+  </div>
+  <div class="rca">
+    <div class="chart-card"><h4 id="chanTitle">What changed, by channel</h4><div class="cap" id="chanCap">Claims per day: recent window vs the week before</div><div id="chChan"></div>
+      <div class="tbl-wrap" style="margin-top:.4rem"><table class="data" id="chanTable"></table></div>
+    </div>
+    <div class="card verdict" id="verdict"></div>
+  </div>
+</section>
+
+<!-- RULES -->
+<div class="band">
+<section id="rules">
+  <div class="section-tag">Alert rules</div>
+  <h2>Six rules, all plain SQL.</h2>
+  <p class="lede">Each rule is one query against the warehouse tables. Change a threshold and every alert is replayed from Day 2 under the new setting. Raise it too high and the Diwali leak gets caught days late. Set it too low and the channel fills with noise.</p>
+  <div class="rules" id="rulesGrid"></div>
+  <div class="note" style="border-left-color:var(--blue);background:rgba(30,107,255,.05)">De-duplication: each alert has a key made of the rule and the campaign or voucher batch. It posts once when it opens and again only if its severity rises. It resolves when the query stops returning that key. That keeps a 30-day run under twenty messages instead of hundreds.</div>
+</section>
+</div>
+
+<!-- SQL -->
+<section id="sql">
+  <div class="section-tag">SQL console</div>
+  <h2>Every number here is a query.</h2>
+  <p class="lede">The dashboard reads from a SQLite database that is built in your browser. It has four tables: <code>campaigns</code>, <code>daily_channel</code>, <code>voucher_batches</code> and <code>voucher_redemptions</code>. Pick a rule or write your own query. The parameters are bound to the current day and your thresholds.</p>
+  <div class="console">
+    <div>
+      <div class="bar">
+        <select id="preset" aria-label="Preset query"></select>
+        <button class="btn sm primary" id="runSql">Run ⌘↵</button>
+      </div>
+      <textarea id="sqlText" spellcheck="false" aria-label="SQL query"></textarea>
+      <div class="params" id="paramList"></div>
+    </div>
+    <div>
+      <div class="result" id="sqlResult"></div>
+      <div class="result-meta" id="sqlMeta"></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW -->
+<div class="band">
+<section id="how">
+  <div class="section-tag">How it works</div>
+  <h2>From a table to a message<br>in someone's Slack.</h2>
+  <p class="lede">The browser version squeezes the pipeline into one page. In production each box is a separate piece, but the logic is the same.</p>
+  <div class="pipe">
+    <div class="pstep"><div class="n">01 · DATA</div><h4>Warehouse tables</h4><p>Claims, offer views and spend by campaign, day and channel. Voucher batches and their redemptions.</p></div>
+    <div class="pstep"><div class="n">02 · SCHEDULE</div><h4>Hourly job</h4><p>A cron or Airflow task runs each rule with the run time and thresholds bound as parameters.</p></div>
+    <div class="pstep"><div class="n">03 · EVALUATE</div><h4>Rules + severity</h4><p>Each query returns the rows that broke a rule. A small function maps each row to warning, serious or critical.</p></div>
+    <div class="pstep"><div class="n">04 · DEDUPE</div><h4>Alert state</h4><p>A state table keyed by rule and entity. New key: open. Higher severity: escalate. Key missing: resolve.</p></div>
+    <div class="pstep"><div class="n">05 · NOTIFY</div><h4>Slack / email</h4><p>A webhook posts to the owning team's channel and tags them. A daily email digest goes to leads and finance.</p></div>
+    <div class="pstep"><div class="n">06 · ACT</div><h4>Drill-down</h4><p>A link opens the channel breakdown, so the owner starts from a hypothesis instead of a blank query editor.</p></div>
+  </div>
+  <div class="grid-3" style="margin-top:2rem">
+    <div class="card"><div class="kicker">Design choice</div><h3>Pace, not spend</h3><p style="font-size:.88rem">A fixed limit like "spent ₹20L" fires at the wrong time for every campaign. Pace divides the share of budget spent by the share of time elapsed, so a 7-day and a 30-day campaign can share one threshold.</p></div>
+    <div class="card"><div class="kicker">Design choice</div><h3>Relative claim rate</h3><p style="font-size:.88rem">Campaigns have very different normal claim rates. Comparing today with the campaign's own 7-day baseline catches a leak or a broken link without tuning a limit for each campaign.</p></div>
+    <div class="card"><div class="kicker">Design choice</div><h3>Alert on silence too</h3><p style="font-size:.88rem">Under-spending is a failure as well. Money set aside for one campaign that never goes out could have funded another. The under-pace and "ending with budget left" rules catch it.</p></div>
+  </div>
+</section>
+</div>
+
+<footer>
+  <div>Campaign Watch · a portfolio project by <a href="index.html">Ashique George</a><br>Synthetic data, seeded and generated in the browser. SQLite via sql.js (WebAssembly).</div>
+  <div><a href="index.html#projects">← Back to portfolio</a></div>
+</footer>
+
+<div class="tip" id="tip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+/* =========================================================
+   CONSTANTS + HELPERS
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = n => {
+  n = Math.round(n);
+  const a = Math.abs(n);
+  if (a >= 1e7) return '₹' + (n / 1e7).toFixed(2) + ' Cr';
+  if (a >= 1e5) return '₹' + (n / 1e5).toFixed(1) + 'L';
+  return '₹' + n.toLocaleString('en-IN');
+};
+const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
+const num = n => Math.round(n).toLocaleString('en-IN');
+const DAY0 = new Date(2026, 9, 9); // Day 1 = Sat 10 Oct 2026; Day 30 = Sun 8 Nov (Diwali)
+const dateOf = d => { const t = new Date(DAY0); t.setDate(t.getDate() + d); return t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
+
+const CHANNELS = ['app_home', 'push', 'email', 'partner', 'unknown'];
+const CH_LABEL = { app_home: 'App home', push: 'Push', email: 'Email', partner: 'Partner apps', unknown: 'Untracked / direct' };
+const SEV = [
+  { label: 'Healthy', icon: '✓' },
+  { label: 'Warning', icon: '!' },
+  { label: 'Serious', icon: '!!' },
+  { label: 'Critical', icon: '✕' },
+];
+const sevTag = (s, txt) => `<span class="sev s${s}"><i aria-hidden="true">${SEV[s].icon}</i>${txt ?? SEV[s].label}</span>`;
+
+/* Campaign definitions: mix = share of claims by channel, rate = claim rate by channel. */
+const CAMPAIGNS = [
+  { id: 'C1', name: 'Diwali Cashback Blast', type: 'cashback', team: 'payments-growth', budget: 4000000, reward: 50, start: 1, end: 30, pace: 1.0, mix: [.45, .25, .10, .18, .02], rate: [.080, .050, .030, .060, .040] },
+  { id: 'C2', name: 'New User ₹100 Voucher', type: 'voucher', team: 'onboarding', budget: 1500000, reward: 100, start: 1, end: 30, pace: .97, mix: [.50, .20, .20, .08, .02], rate: [.100, .060, .040, .050, .040] },
+  { id: 'C3', name: 'Rent Pay Coins Rush', type: 'coins', team: 'rent-pay', budget: 2500000, reward: 25, start: 3, end: 30, pace: 1.02, mix: [.40, .30, .12, .15, .03], rate: [.090, .055, .030, .060, .040] },
+  { id: 'C4', name: 'Card Bill Pay Cashback', type: 'cashback', team: 'cards', budget: 3000000, reward: 40, start: 1, end: 30, pace: .98, mix: [.30, .48, .08, .12, .02], rate: [.080, .050, .030, .060, .040] },
+  { id: 'C5', name: 'Dormant User Winback', type: 'cashback', team: 'lifecycle', budget: 2000000, reward: 75, start: 2, end: 30, pace: .38, mix: [.20, .40, .30, .08, .02], rate: [.040, .025, .015, .030, .020] },
+  { id: 'C6', name: 'Merchant Fest Cashback', type: 'cashback', team: 'merchant-partnerships', budget: 1200000, reward: 60, start: 5, end: 30, pace: 1.0, mix: [.40, .25, .10, .22, .03], rate: [.070, .045, .030, .065, .040] },
+  { id: 'C7', name: 'UPI Scratch Card', type: 'coins', team: 'upi', budget: 1800000, reward: 10, start: 1, end: 30, pace: 1.0, mix: [.55, .25, .05, .12, .03], rate: [.120, .070, .030, .080, .050] },
+  { id: 'C8', name: 'Referral Bonus Sprint', type: 'cashback', team: 'referrals', budget: 1000000, reward: 150, start: 1, end: 22, pace: .96, mix: [.35, .25, .15, .22, .03], rate: [.050, .030, .020, .045, .030] },
+];
+const CAMP = Object.fromEntries(CAMPAIGNS.map(c => [c.id, c]));
+
+const SCHEMA = `
+CREATE TABLE campaigns (
+  id TEXT PRIMARY KEY, name TEXT, type TEXT, team TEXT,
+  budget INTEGER, reward INTEGER, start_day INTEGER, end_day INTEGER
+);
+CREATE TABLE daily_channel (
+  campaign_id TEXT, day INTEGER, channel TEXT,
+  impressions INTEGER,  -- users who viewed the offer
+  claims INTEGER,       -- rewards claimed
+  spend INTEGER         -- claims * reward, in rupees
+);
+CREATE TABLE voucher_batches (
+  batch_id TEXT PRIMARY KEY, campaign_id TEXT,
+  issued INTEGER, issued_day INTEGER, expires_day INTEGER
+);
+CREATE TABLE voucher_redemptions (batch_id TEXT, day INTEGER, redeemed INTEGER);
+CREATE INDEX ix_dc ON daily_channel (campaign_id, day);
+`;
+
+/* =========================================================
+   SYNTHETIC DATA (seeded, so every visitor sees the same story)
+   ========================================================= */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = mulberry32(20261010);
+const jit = a => 1 + (R() * 2 - 1) * a;
+
+function generate(db) {
+  db.run(SCHEMA);
+  const ic = db.prepare('INSERT INTO campaigns VALUES (?,?,?,?,?,?,?,?)');
+  CAMPAIGNS.forEach(c => ic.run([c.id, c.name, c.type, c.team, c.budget, c.reward, c.start, c.end]));
+  ic.free();
+  db.run(`INSERT INTO voucher_batches VALUES ('NU-OCT','C2',12000,1,18), ('NU-NOV','C2',15000,12,30)`);
+
+  const idc = db.prepare('INSERT INTO daily_channel VALUES (?,?,?,?,?,?)');
+  const ivr = db.prepare('INSERT INTO voucher_redemptions VALUES (?,?,?)');
+  db.run('BEGIN');
+  for (const c of CAMPAIGNS) {
+    let spent = 0;
+    const dur = c.end - c.start + 1;
+    for (let d = c.start; d <= c.end; d++) {
+      const T = c.budget / dur * c.pace * jit(.07) / c.reward; // planned claims today
+      const ch = CHANNELS.map((k, i) => {
+        const claims = T * c.mix[i] * jit(.1);
+        return { k, claims, views: claims / (c.rate[i] * jit(.07)) };
+      });
+      // --- planted incidents ---
+      if (c.id === 'C1' && d >= 14) { const extra = T * 1.5 * jit(.1); ch[4].claims += extra; ch[4].views += extra / .55; } // code leaked to deal sites
+      if (c.id === 'C4' && d >= 16) { ch[1].claims *= .04; }                                                            // push deep link broken
+      if (c.id === 'C6' && d >= 12) { ch[3].claims *= 6; ch[3].views *= 6; }                                            // partner homepage placement
+      const want = ch.reduce((s, x) => s + x.claims * c.reward, 0);
+      const left = c.budget - spent;
+      const f = want > left ? left / want : 1;
+      let dayClaims = 0;
+      for (const x of ch) {
+        const claims = Math.floor(x.claims * f), views = Math.round(x.views * f);
+        idc.run([c.id, d, x.k, views, claims, claims * c.reward]);
+        spent += claims * c.reward; dayClaims += claims;
+      }
+      if (c.id === 'C2') {
+        const oct = d < 12 ? dayClaims : d <= 18 ? Math.round(dayClaims * .6) : 0;
+        if (oct) ivr.run(['NU-OCT', d, oct]);
+        if (dayClaims - oct) ivr.run(['NU-NOV', d, dayClaims - oct]);
+      }
+      if (f < 1) break; // budget exhausted: campaign stops serving
+    }
+  }
+  db.run('COMMIT');
+  idc.free(); ivr.free();
+}
+
+/* =========================================================
+   RULES
+   ========================================================= */
+const P = { pace_hi: 1.25, pace_lo: 0.6, cap: 0.9, rate_hi: 1.6, rate_lo: 0.6, expiry_days: 3, unredeemed: 0.3 };
+
+const STATUS_CTE = `WITH spend AS (
+  SELECT campaign_id, SUM(spend) AS spent
+  FROM daily_channel
+  WHERE day <= :today
+  GROUP BY campaign_id
+),
+status AS (
+  SELECT c.id, c.name, c.team, c.budget, c.start_day, c.end_day,
+         COALESCE(s.spent, 0) AS spent,
+         COALESCE(s.spent, 0) * 1.0 / c.budget AS burn,
+         (MIN(:today, c.end_day) - c.start_day + 1) * 1.0
+           / (c.end_day - c.start_day + 1) AS elapsed
+  FROM campaigns c
+  LEFT JOIN spend s ON s.campaign_id = c.id
+  WHERE :today BETWEEN c.start_day AND c.end_day
+)`;
+
+const RULES = [
+  {
+    id: 'pace_hi', name: 'Over-pacing', tag: 'Budget',
+    desc: 'Share of budget spent is running ahead of the share of time elapsed.',
+    fields: [{ k: 'pace_hi', label: 'Pace above', unit: '×', step: .05 }],
+    sql: STATUS_CTE + `
+SELECT id AS cid, id AS entity, spent, budget, burn, elapsed,
+       burn / elapsed AS pace
+FROM status
+WHERE burn / elapsed > :pace_hi
+  AND burn < 0.99          -- exhausted campaigns belong to the cap rule`,
+    sev: r => r.pace > P.pace_hi * 1.2 ? 3 : 2,
+  },
+  {
+    id: 'pace_lo', name: 'Under-pacing', tag: 'Budget',
+    desc: 'Campaign is a quarter of the way in or more, but spending well below plan.',
+    fields: [{ k: 'pace_lo', label: 'Pace below', unit: '×', step: .05 }],
+    sql: STATUS_CTE + `
+SELECT id AS cid, id AS entity, spent, budget, burn, elapsed,
+       burn / elapsed AS pace
+FROM status
+WHERE elapsed >= 0.25
+  AND burn / elapsed < :pace_lo`,
+    sev: () => 1,
+  },
+  {
+    id: 'cap', name: 'Budget cap', tag: 'Budget',
+    desc: 'Spend has crossed the cap ahead of schedule. Critical once the budget runs out and claims stop.',
+    fields: [{ k: 'cap', label: 'Budget used', unit: '%', step: 1, pct: true }],
+    sql: STATUS_CTE + `
+SELECT id AS cid, id AS entity, spent, budget, burn, elapsed,
+       end_day - :today AS days_left
+FROM status
+WHERE (burn >= 0.99 AND end_day > :today)   -- out of money with days still to run
+   OR (burn >= :cap AND burn > elapsed + 0.05)  -- ahead of the calendar, not just finishing on plan`,
+    sev: r => r.burn >= .99 ? 3 : 2,
+  },
+  {
+    id: 'rate', name: 'Claim-rate anomaly', tag: 'Conversion',
+    desc: "Today's claim rate compared with the campaign's own trailing 7-day average.",
+    fields: [{ k: 'rate_hi', label: 'Ratio above', unit: '×', step: .05 }, { k: 'rate_lo', label: 'Ratio below', unit: '×', step: .05 }],
+    sql: `WITH d AS (
+  SELECT campaign_id, day,
+         SUM(claims) * 1.0 / SUM(impressions) AS rate
+  FROM daily_channel
+  WHERE day BETWEEN :today - 7 AND :today
+  GROUP BY campaign_id, day
+)
+SELECT t.campaign_id AS cid, t.campaign_id AS entity,
+       t.rate AS today_rate, AVG(b.rate) AS base_rate,
+       t.rate / AVG(b.rate) AS ratio
+FROM d t
+JOIN d b ON b.campaign_id = t.campaign_id AND b.day < t.day
+WHERE t.day = :today
+GROUP BY t.campaign_id
+HAVING COUNT(b.day) >= 3
+   AND (ratio > :rate_hi OR ratio < :rate_lo)`,
+    sev: () => 2,
+  },
+  {
+    id: 'voucher', name: 'Voucher expiry', tag: 'Expiry',
+    desc: 'A voucher batch expires soon and a large share of it is still unredeemed.',
+    fields: [{ k: 'expiry_days', label: 'Days ahead', unit: 'd', step: 1 }, { k: 'unredeemed', label: 'Unredeemed', unit: '%', step: 1, pct: true }],
+    sql: `SELECT v.campaign_id AS cid, v.batch_id AS entity, v.issued,
+       v.expires_day - :today AS days_left,
+       COALESCE(SUM(r.redeemed), 0) AS redeemed,
+       1 - COALESCE(SUM(r.redeemed), 0) * 1.0 / v.issued AS unredeemed
+FROM voucher_batches v
+LEFT JOIN voucher_redemptions r
+  ON r.batch_id = v.batch_id AND r.day <= :today
+WHERE v.issued_day <= :today
+  AND v.expires_day - :today BETWEEN 0 AND :expiry_days
+GROUP BY v.batch_id
+HAVING unredeemed > :unredeemed`,
+    sev: r => (r.days_left <= 1 || r.unredeemed > .5) ? 2 : 1,
+  },
+  {
+    id: 'ending', name: 'Ending with budget left', tag: 'Expiry',
+    desc: 'Campaign ends soon and, at its current pace, will leave more than 15% of its budget unspent.',
+    fields: [{ k: 'expiry_days', label: 'Days ahead', unit: 'd', step: 1, shared: true }],
+    sql: STATUS_CTE + `
+SELECT id AS cid, id || ':end' AS entity, spent, budget, burn,
+       end_day - :today AS days_left,
+       1 - burn / elapsed AS projected_unspent
+FROM status
+WHERE end_day - :today BETWEEN 0 AND :expiry_days
+  AND 1 - burn / elapsed > 0.15   -- at the current pace, >15% is left over`,
+    sev: () => 1,
+  },
+];
+const RULE = Object.fromEntries(RULES.map(r => [r.id, r]));
+
+const ROOT_SQL = `-- Per channel: a recent window vs a baseline window (daily averages)
+WITH w AS (
+  SELECT channel,
+    SUM(CASE WHEN day BETWEEN :r_from AND :r_to THEN claims END) * 1.0
+      / (:r_to - :r_from + 1) AS recent_claims,
+    SUM(CASE WHEN day BETWEEN :b_from AND :b_to THEN claims END) * 1.0
+      / (:b_to - :b_from + 1) AS base_claims,
+    SUM(CASE WHEN day BETWEEN :r_from AND :r_to THEN claims END) * 1.0
+      / NULLIF(SUM(CASE WHEN day BETWEEN :r_from AND :r_to THEN impressions END), 0) AS recent_rate,
+    SUM(CASE WHEN day BETWEEN :b_from AND :b_to THEN claims END) * 1.0
+      / NULLIF(SUM(CASE WHEN day BETWEEN :b_from AND :b_to THEN impressions END), 0) AS base_rate,
+    SUM(CASE WHEN day BETWEEN :r_from AND :r_to THEN impressions END) * 1.0
+      / (:r_to - :r_from + 1) AS recent_views,
+    SUM(CASE WHEN day BETWEEN :b_from AND :b_to THEN impressions END) * 1.0
+      / (:b_to - :b_from + 1) AS base_views
+  FROM daily_channel
+  WHERE campaign_id = :cid
+    AND (day BETWEEN :b_from AND :b_to OR day BETWEEN :r_from AND :r_to)
+  GROUP BY channel
+)
+SELECT channel, recent_claims, base_claims,
+       recent_claims - base_claims AS delta,
+       recent_rate, base_rate, recent_views, base_views
+FROM w
+ORDER BY ABS(COALESCE(recent_claims, 0) - COALESCE(base_claims, 0)) DESC`;
+
+/* Which days to compare. Rate alerts: the alert day vs the 7 days before.
+   Pace / cap alerts: the 3 days up to the alert vs the campaign's first week,
+   because by the time pace crosses a threshold the trailing week already contains the incident. */
+function rcWindows(cid, a) {
+  const c = CAMP[cid];
+  const anchor = a ? a.opened : Math.min(today, lastDataDay(cid));
+  const rid = a ? a.rule.id : null;
+  let r_from, r_to = anchor, b_from, b_to;
+  if (rid === 'rate') { r_from = anchor; b_to = anchor - 1; b_from = anchor - 7; }
+  else if (rid === 'pace_hi' || rid === 'cap' || rid === 'ending') { r_from = anchor - 2; b_from = c.start; b_to = Math.min(c.start + 6, r_from - 1); }
+  else { r_from = anchor - 2; b_to = anchor - 3; b_from = anchor - 9; }
+  r_from = Math.max(r_from, c.start); b_from = Math.max(b_from, c.start);
+  return { anchor, r_from, r_to, b_from, b_to, ok: b_to >= b_from };
+}
+
+/* =========================================================
+   STATE
+   ========================================================= */
+let db, today = 13, playing = null, feedMode = 'slack';
+let selCid = 'C1', selKey = null;
+const acked = new Set();
+let state = null;           // result of replay()
+let lastSeenEvents = 0;     // to flash new messages
+let DAILY = {};             // cid -> {day: {cl, v, spend}}
+
+function q(sql, params = {}) {
+  const st = db.prepare(sql);
+  st.bind(params);
+  const out = [];
+  while (st.step()) out.push(st.getAsObject());
+  st.free();
+  return out;
+}
+const bind = (d, extra = {}) => {
+  const b = { ':today': d };
+  for (const k in P) b[':' + k] = P[k];
+  for (const k in extra) b[':' + k] = extra[k];
+  return b;
+};
+
+function loadDaily() {
+  DAILY = {};
+  for (const r of q('SELECT campaign_id AS cid, day, SUM(claims) AS cl, SUM(impressions) AS v, SUM(spend) AS spend FROM daily_channel GROUP BY 1, 2 ORDER BY 1, 2')) {
+    (DAILY[r.cid] ||= {})[r.day] = r;
+  }
+}
+const cumSpend = (cid, d) => { let s = 0; const D = DAILY[cid] || {}; for (const k in D) if (+k <= d) s += D[k].spend; return s; };
+const dayRate = (cid, d) => { const r = (DAILY[cid] || {})[d]; return r && r.v ? r.cl / r.v : null; };
+const baseRate = (cid, d) => { const xs = []; for (let i = d - 7; i < d; i++) { const r = dayRate(cid, i); if (r != null) xs.push(r); } return xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+const lastDataDay = cid => Math.max(...Object.keys(DAILY[cid] || { 0: 0 }).map(Number));
+
+/* Replays every rule for every day up to `upto`, applying the open/escalate/resolve state machine. */
+function replay(upto) {
+  const open = new Map(), all = [], events = [];
+  for (let d = 2; d <= upto; d++) {
+    const params = bind(d), seen = new Set();
+    for (const r of RULES) {
+      for (const row of q(r.sql, params)) {
+        const key = r.id + '|' + row.entity;
+        seen.add(key);
+        const sev = r.sev(row);
+        let a = open.get(key);
+        if (!a) {
+          a = { key, rule: r, cid: row.cid, entity: row.entity, opened: d, sev, data: row, openData: row, status: 'open' };
+          open.set(key, a); all.push(a);
+          events.push({ day: d, type: 'fired', a, sev, data: row });
+        } else {
+          if (sev > a.sev) events.push({ day: d, type: 'escalated', a, sev, data: row });
+          a.sev = sev; a.data = row;
+        }
+      }
+    }
+    for (const [key, a] of open) if (!seen.has(key)) {
+      a.status = 'resolved'; a.resolved = d; open.delete(key);
+      events.push({ day: d, type: 'resolved', a });
+    }
+  }
+  return { open: [...open.values()], all, events };
+}
+
+/* =========================================================
+   MESSAGES
+   ========================================================= */
+function exhaustDay(cid, d) {
+  const c = CAMP[cid];
+  let s = 0, n = 0;
+  for (let i = d - 2; i <= d; i++) { const r = (DAILY[cid] || {})[i]; if (r) { s += r.spend; n++; } }
+  if (!n || !s) return null;
+  const left = c.budget - cumSpend(cid, d);
+  return d + Math.ceil(left / (s / n));
+}
+function message(rule, row, d) {
+  const c = CAMP[row.cid];
+  switch (rule.id) {
+    case 'pace_hi': {
+      const ex = exhaustDay(row.cid, d);
+      const early = ex != null && ex < c.end ? ` At the last 3 days' rate the budget runs out on <strong>Day ${ex}</strong>, ${c.end - ex} days before the end date.` : '';
+      return { title: `Burn pace ${row.pace.toFixed(2)}× plan`, body: `Spent ${inr(row.spent)} of ${inr(row.budget)} (${pct(row.burn)}) with ${pct(row.elapsed)} of the run elapsed.${early}` };
+    }
+    case 'pace_lo': {
+      return { title: `Under-spending at ${row.pace.toFixed(2)}× plan`, body: `Spent ${inr(row.spent)} of ${inr(row.budget)} (${pct(row.burn)}) with ${pct(row.elapsed)} of the run elapsed. On this path about ${inr(row.budget * (1 - row.pace))} goes unused.` };
+    }
+    case 'cap':
+      return row.burn >= .99
+        ? { title: 'Budget exhausted, claims stopped', body: `${inr(row.spent)} of ${inr(row.budget)} spent with ${row.days_left} days still scheduled. Users who see the offer can no longer claim it.` }
+        : { title: `Budget ${pct(row.burn)} used`, body: `${inr(row.spent)} of ${inr(row.budget)} spent with ${row.days_left} days to go. Raise the budget, cap daily spend, or plan to end early.` };
+    case 'rate': {
+      const up = row.ratio > 1;
+      return { title: `Claim rate ${up ? 'up' : 'down'} ${row.ratio.toFixed(2)}× vs 7-day baseline`, body: `Today ${pct(row.today_rate, 1)} vs baseline ${pct(row.base_rate, 1)} (claims ÷ offer views). ${up ? 'A sudden jump usually means the offer is reaching people outside its target.' : 'A sudden drop usually means something in the claim flow broke.'}` };
+    }
+    case 'voucher':
+      return { title: `Voucher batch ${row.entity} expires in ${row.days_left} day${row.days_left === 1 ? '' : 's'}`, body: `${pct(row.unredeemed)} of ${num(row.issued)} vouchers (${num(row.issued - row.redeemed)}) are still unredeemed. Send a reminder or extend the expiry before they lapse.` };
+    case 'ending':
+      return { title: `Ends in ${row.days_left} day${row.days_left === 1 ? '' : 's'}, on track to leave ${pct(row.projected_unspent)} unspent`, body: `${inr(row.budget - row.spent)} of ${inr(row.budget)} is still unspent, and at the current pace about ${inr(row.budget * row.projected_unspent)} will be left over. Move it to a campaign that's over-pacing, or extend this one.` };
+  }
+}
+
+/* =========================================================
+   RENDER: controls, KPIs, table
+   ========================================================= */
+function render() {
+  state = replay(today);
+  $('clockDay').textContent = 'Day ' + today;
+  $('clockDate').textContent = dateOf(today) + (today === 30 ? ' · Diwali' : '') + ' · ' + (30 - today) + ' days to go';
+  $('dayRange').value = today;
+  $('bPrev').disabled = today <= 3; $('bNext').disabled = today >= 30;
+  renderKpis(); renderTable(); renderFeed(); renderDrill(); renderRuleCounts(); refreshParams();
+}
+
+function campSev(cid) {
+  return state.open.filter(a => a.cid === cid).reduce((m, a) => Math.max(m, a.sev), 0);
+}
+
+function renderKpis() {
+  const live = CAMPAIGNS.filter(c => today >= c.start && today <= c.end && cumSpend(c.id, today) < c.budget * .99);
+  const ended = CAMPAIGNS.filter(c => today > c.end).length;
+  const stopped = CAMPAIGNS.filter(c => today <= c.end && cumSpend(c.id, today) >= c.budget * .99).length;
+  $('kLive').textContent = live.length;
+  $('kLiveSub').textContent = `of ${CAMPAIGNS.length}` + (stopped ? ` · ${stopped} out of budget` : '') + (ended ? ` · ${ended} ended` : '');
+  const spent = CAMPAIGNS.reduce((s, c) => s + cumSpend(c.id, today), 0), budget = CAMPAIGNS.reduce((s, c) => s + c.budget, 0);
+  $('kSpent').textContent = inr(spent);
+  $('kSpentSub').textContent = `${pct(spent / budget)} of ${inr(budget)} total`;
+  let cl = 0, v = 0, bcl = 0, bv = 0;
+  for (const c of CAMPAIGNS) {
+    const r = (DAILY[c.id] || {})[today]; if (r) { cl += r.cl; v += r.v; }
+    for (let i = today - 7; i < today; i++) { const b = (DAILY[c.id] || {})[i]; if (b) { bcl += b.cl; bv += b.v; } }
+  }
+  const rt = v ? cl / v : 0, br = bv ? bcl / bv : 0;
+  $('kRate').textContent = pct(rt, 1);
+  $('kRateSub').textContent = br ? `${rt >= br ? '▲' : '▼'} ${Math.abs((rt - br) * 100).toFixed(1)} pts vs 7-day average` : '';
+  $('kAlerts').textContent = state.open.length;
+  const counts = [3, 2, 1].map(s => [s, state.open.filter(a => a.sev === s).length]).filter(x => x[1]);
+  $('kAlertsSub').innerHTML = counts.length ? counts.map(([s, n]) => sevTag(s, n + ' ' + SEV[s].label)).join('') : sevTag(0, 'All clear');
+}
+
+function renderTable() {
+  $('campRows').innerHTML = CAMPAIGNS.map(c => {
+    const spent = cumSpend(c.id, today);
+    const started = today >= c.start, ended = today > c.end;
+    const burn = spent / c.budget;
+    const elapsed = started ? (Math.min(today, c.end) - c.start + 1) / (c.end - c.start + 1) : 0;
+    const pace = elapsed ? burn / elapsed : 0;
+    const r = dayRate(c.id, today), b = baseRate(c.id, today);
+    const rateCell = r == null ? '<span class="delta">no claims today</span>'
+      : `${pct(r, 1)}<span class="delta">${b ? (r >= b ? '▲ ' : '▼ ') + (r / b).toFixed(2) + '× baseline' : '—'}</span>`;
+    const s = campSev(c.id);
+    const status = ended ? `<span class="sev ended"><i aria-hidden="true">■</i>Ended</span>` : burn >= .99 ? sevTag(3, 'Out of budget') : sevTag(s);
+    const endTxt = ended ? 'ended' : c.end - today === 0 ? 'today' : `${c.end - today}d`;
+    return `<tr data-cid="${c.id}" class="${c.id === selCid ? 'sel' : ''}">
+      <td><div class="cname">${esc(c.name)}</div><div class="cteam">@${esc(c.team)}</div></td>
+      <td class="r">${inr(spent)}<span class="delta">of ${inr(c.budget)}</span></td>
+      <td><div class="burn"><div class="track" role="img" aria-label="${pct(burn)} spent, ${pct(elapsed)} of time elapsed"><div class="fill" style="width:${Math.min(100, burn * 100)}%"></div><div class="tick" style="left:calc(${Math.min(100, elapsed * 100)}% - 1px)"></div></div>
+        <div class="txt">${pct(burn)} · ${started ? pace.toFixed(2) + '× pace' : 'not started'}</div></div></td>
+      <td class="r">${rateCell}</td>
+      <td class="r">${endTxt}</td>
+      <td>${status}</td></tr>`;
+  }).join('');
+}
+
+/* =========================================================
+   RENDER: feed (Slack + email)
+   ========================================================= */
+function renderFeed() {
+  const evs = state.events;
+  const fresh = evs.length > lastSeenEvents ? evs.slice(lastSeenEvents).map(e => e) : [];
+  lastSeenEvents = evs.length;
+  const list = [...evs].reverse();
+  $('feed').innerHTML = list.length ? list.map(e => {
+    const c = CAMP[e.a.cid];
+    if (e.type === 'resolved') return `<div class="resolved"><b>✓ Resolved</b> · Day ${e.day} · ${esc(e.a.rule.name)} · ${esc(c.name)}${e.a.entity !== e.a.cid && !String(e.a.entity).endsWith(':end') ? ' · ' + esc(e.a.entity) : ''}</div>`;
+    const m = message(e.a.rule, e.data, e.day);
+    const isNew = fresh.includes(e);
+    const ack = acked.has(e.a.key);
+    return `<div class="slack ${isNew ? 'new' : ''}">
+      <div class="av" aria-hidden="true">CW</div>
+      <div>
+        <div class="who">Campaign Watch<span class="app">APP</span><time>Day ${e.day} · ${dateOf(e.day)} · 09:00</time></div>
+        <div class="att s${e.sev}">
+          <div class="t">${sevTag(e.sev, SEV[e.sev].label)} ${esc(m.title)} ${e.type === 'escalated' ? '<span class="esc">escalated</span>' : ''}</div>
+          <div class="m">${esc(c.name)} · @${esc(c.team)}</div>
+          <p>${m.body}</p>
+          <div class="acts">
+            <button data-open="${esc(e.a.key)}">See root cause</button>
+            ${e.a.status === 'open' ? (ack ? '<span class="acked">✓ Acknowledged by you</span>' : `<button data-ack="${esc(e.a.key)}">Acknowledge</button>`) : ''}
+          </div>
+        </div>
+      </div></div>`;
+  }).join('') : '<div class="empty">No alerts yet. Press play.</div>';
+  renderEmail();
+}
+
+function digestText() {
+  const open = [...state.open].sort((a, b) => b.sev - a.sev);
+  const lines = open.map(a => { const m = message(a.rule, a.data, today); return `[${SEV[a.sev].label.toUpperCase()}] ${CAMP[a.cid].name}: ${m.title.replace(/<[^>]+>/g, '')}`; });
+  return { open, subject: `Campaign alerts, ${dateOf(today)}: ${open.length} open` + (open.length ? ` (${[3, 2, 1].map(s => [s, open.filter(a => a.sev === s).length]).filter(x => x[1]).map(([s, n]) => n + ' ' + SEV[s].label.toLowerCase()).join(', ')})` : ''), lines };
+}
+
+function renderEmail() {
+  const { open, subject, lines } = digestText();
+  const body = `Daily digest for Day ${today} (${dateOf(today)})\n\n${lines.join('\n') || 'No open alerts.'}\n\n(Synthetic data from the Campaign Watch portfolio demo.)`;
+  $('feedEmail').innerHTML = `<div class="email">
+    <div class="hdr">From: <b>campaign-watch@alerts</b><br>To: <b>growth-leads, finance-ops</b><br>Subject: <b>${esc(subject)}</b></div>
+    <p style="margin-bottom:.6rem">Good morning. These alerts were open after today's 09:00 run:</p>
+    ${open.length ? `<table class="data"><thead><tr><th>Severity</th><th>Campaign</th><th>Issue</th><th class="r">Since</th></tr></thead><tbody>
+      ${open.map(a => `<tr><td>${sevTag(a.sev)}</td><td style="color:var(--white)">${esc(CAMP[a.cid].name)}</td><td>${esc(message(a.rule, a.data, today).title)}</td><td class="r">Day ${a.opened}</td></tr>`).join('')}
+    </tbody></table>` : '<div class="empty">No open alerts.</div>'}
+    <div class="send-row"><a class="btn sm primary" href="mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">Email this digest to me</a></div>
+    <div class="send-row"><input id="hook" type="url" placeholder="https://hooks.slack.com/services/…" aria-label="Slack incoming webhook URL" value="${esc(sessionStorage.getItem('cw-hook') || '')}"><button class="btn sm" id="sendHook">Send to Slack</button></div>
+    <div class="send-msg" id="hookMsg">Optional: paste a Slack incoming-webhook URL for a channel you own. The URL stays in this browser tab.</div>
+  </div>`;
+  $('sendHook').onclick = async () => {
+    const url = $('hook').value.trim();
+    if (!/^https:\/\/hooks\.slack\.com\//.test(url)) { $('hookMsg').textContent = 'That doesn\'t look like a Slack webhook URL (https://hooks.slack.com/…).'; return; }
+    sessionStorage.setItem('cw-hook', url);
+    const text = `*${subject}*\n` + (lines.map(l => '• ' + l).join('\n') || 'No open alerts.') + '\n_Synthetic data · Campaign Watch portfolio demo_';
+    try {
+      await fetch(url, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ text }) });
+      $('hookMsg').textContent = 'Sent. The browser can\'t read Slack\'s reply, so check the channel.';
+    } catch (err) { $('hookMsg').textContent = 'The request failed: ' + err.message; }
+  };
+}
+
+/* =========================================================
+   RENDER: drill-down
+   ========================================================= */
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.classList.add('on'); const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+function hideTip() { tip.classList.remove('on'); }
+const tr = (k, v) => `<div class="tr"><span>${k}</span><b>${v}</b></div>`;
+function svgPoint(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+
+function alertsFor(cid) { return state.all.filter(a => a.cid === cid); }
+
+function renderDrill() {
+  const list = alertsFor(selCid);
+  if (!list.find(a => a.key === selKey)) {
+    const open = list.filter(a => a.status === 'open').sort((a, b) => b.sev - a.sev || b.opened - a.opened);
+    selKey = (open[0] || list[list.length - 1] || {}).key || null;
+  }
+  $('campSelect').value = selCid;
+  $('alertChips').innerHTML = list.length ? list.map(a => `<button class="achip ${a.key === selKey ? 'on' : ''}" data-key="${esc(a.key)}">${sevTag(a.status === 'open' ? a.sev : 0, '')}${esc(a.rule.name)}${a.entity !== a.cid && !String(a.entity).endsWith(':end') ? ' · ' + esc(a.entity) : ''} <small>Day ${a.opened}${a.status === 'resolved' ? '–' + a.resolved : ' → now'}</small></button>`).join('')
+    : `<span class="mono" style="font-size:.7rem;color:var(--gray)">No alerts for this campaign up to Day ${today}. The breakdown below compares the last 3 days with the week before.</span>`;
+  const a = list.find(x => x.key === selKey);
+  burnChart(selCid, a); rateChart(selCid, a); rootCause(selCid, a);
+}
+
+function axisY(ticks, x0, x1, y, fmt) { return ticks.map(t => `<line x1="${x0}" x2="${x1}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(136,146,164,.14)"/><text x="${x0 - 8}" y="${y(t) + 3}" text-anchor="end">${fmt(t)}</text>`).join(''); }
+function niceTicks(max, n = 4) { const raw = max / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw); const out = []; for (let t = 0; ; t += step) { out.push(+t.toFixed(10)); if (t >= max - 1e-9) break; } return out; }
+
+function burnChart(cid, a) {
+  const c = CAMP[cid], W = 560, H = 250, m = { l: 52, r: 62, t: 14, b: 26 };
+  const last = Math.min(today, lastDataDay(cid));
+  const days = []; let s = 0;
+  for (let d = c.start; d <= last; d++) { s += ((DAILY[cid] || {})[d] || { spend: 0 }).spend; days.push({ d, s }); }
+  const yMax = Math.max(c.budget * 1.08, s);
+  const ticks = niceTicks(yMax);
+  const x = d => m.l + (d - c.start) / Math.max(1, c.end - c.start) * (W - m.l - m.r);
+  const y = v => H - m.b - v / ticks[ticks.length - 1] * (H - m.t - m.b);
+  const plan = d => c.budget * (d - c.start + 1) / (c.end - c.start + 1);
+  const path = days.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ',' + y(p.s).toFixed(1)).join('');
+  const fired = state.events.filter(e => e.a.cid === cid && e.type !== 'resolved' && ['pace_hi', 'pace_lo', 'cap'].includes(e.a.rule.id));
+  const xt = [c.start, Math.round((c.start + c.end) / 2), c.end];
+  const lastP = days[days.length - 1];
+  $('chBurn').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative spend for ${esc(c.name)}">
+    ${axisY(ticks, m.l, W - m.r, y, v => inr(v).replace('.0L', 'L'))}
+    ${xt.map(d => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle">Day ${d}</text>`).join('')}
+    <line x1="${m.l}" x2="${W - m.r}" y1="${y(c.budget)}" y2="${y(c.budget)}" stroke="var(--white)" stroke-opacity=".5" stroke-dasharray="2 4"/>
+    <text x="${W - m.r + 6}" y="${y(c.budget) + 3}" class="lab">Budget</text>
+    <line x1="${x(c.start)}" y1="${y(plan(c.start) - c.budget / (c.end - c.start + 1))}" x2="${x(c.end)}" y2="${y(c.budget)}" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${x(c.start + (c.end - c.start) * .62)}" y="${y(plan(c.start + (c.end - c.start) * .62)) - 8}" text-anchor="end" paint-order="stroke" stroke="#111B31" stroke-width="4">Even spend</text>
+    ${today <= c.end ? `<line x1="${x(today)}" x2="${x(today)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--cyan)" stroke-opacity=".35"/><text x="${x(today) - 4}" y="${H - m.b - 5}" text-anchor="end" style="fill:var(--cyan)">today</text>` : ''}
+    <path d="${path}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${lastP ? `<text x="${x(lastP.d) + 8}" y="${y(lastP.s) + 4}" class="lab" paint-order="stroke" stroke="#111B31" stroke-width="4">Spent ${inr(lastP.s)}</text>` : ''}
+    ${fired.map(e => { const p = days.find(z => z.d === e.day); return p ? `<circle cx="${x(p.d)}" cy="${y(p.s)}" r="5" fill="var(--s-${['good', 'warn', 'serious', 'crit'][e.sev]})" stroke="#111B31" stroke-width="2"/>` : ''; }).join('')}
+    <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--white)" stroke-opacity=".4" visibility="hidden"/>
+    <circle class="xd" r="4" fill="var(--series-1)" stroke="#111B31" stroke-width="2" visibility="hidden"/>
+    <rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" class="hit"/>
+  </svg>`;
+  const svg = $('chBurn').querySelector('svg'), xh = svg.querySelector('.xh'), xd = svg.querySelector('.xd');
+  const hit = svg.querySelector('.hit');
+  hit.onmousemove = e => {
+    const pt = svgPoint(svg, e);
+    const d = Math.round(c.start + (pt.x - m.l) / (W - m.l - m.r) * (c.end - c.start));
+    const p = days.find(z => z.d === d);
+    xh.setAttribute('x1', x(d)); xh.setAttribute('x2', x(d)); xh.setAttribute('visibility', 'visible');
+    if (p) { xd.setAttribute('cx', x(d)); xd.setAttribute('cy', y(p.s)); xd.setAttribute('visibility', 'visible'); } else xd.setAttribute('visibility', 'hidden');
+    const ev = fired.filter(z => z.day === d).map(z => tr(SEV[z.sev].label, esc(z.a.rule.name))).join('');
+    showTip(e, `<div class="th">Day ${d} · ${dateOf(d)}</div>${p ? tr('Spent', inr(p.s)) : tr('Spent', '—')}${tr('Even spend', inr(plan(d)))}${p ? tr('Pace', (p.s / plan(d)).toFixed(2) + '×') : ''}${ev}`);
+  };
+  hit.onmouseleave = () => { hideTip(); xh.setAttribute('visibility', 'hidden'); xd.setAttribute('visibility', 'hidden'); };
+}
+
+function rateChart(cid, a) {
+  const c = CAMP[cid], W = 560, H = 250, m = { l: 44, r: 62, t: 14, b: 26 };
+  const last = Math.min(today, lastDataDay(cid));
+  const pts = [];
+  for (let d = c.start; d <= last; d++) { const r = dayRate(cid, d); if (r != null) pts.push({ d, r, b: baseRate(cid, d) }); }
+  const yMax = Math.max(.02, ...pts.map(p => p.r), ...pts.map(p => p.b || 0)) * 1.12;
+  const ticks = niceTicks(yMax);
+  const x = d => m.l + (d - c.start) / Math.max(1, c.end - c.start) * (W - m.l - m.r);
+  const y = v => H - m.b - v / ticks[ticks.length - 1] * (H - m.t - m.b);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ',' + y(p.r).toFixed(1)).join('');
+  const bp = pts.filter(p => p.b != null);
+  const bline = bp.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ',' + y(p.b).toFixed(1)).join('');
+  const fired = state.events.filter(e => e.a.cid === cid && e.type !== 'resolved' && e.a.rule.id === 'rate');
+  const xt = [c.start, Math.round((c.start + c.end) / 2), c.end];
+  const lp = pts[pts.length - 1], lb = bp[bp.length - 1];
+  let ly = lp ? y(lp.r) : 0, lby = lb ? y(lb.b) : 0;
+  if (lp && lb && Math.abs(ly - lby) < 13) { if (ly < lby) { ly -= 7; lby += 7; } else { ly += 7; lby -= 7; } }
+  $('chRate').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily claim rate for ${esc(c.name)}">
+    ${axisY(ticks, m.l, W - m.r, y, v => pct(v, v < .1 ? 1 : 0))}
+    ${xt.map(d => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle">Day ${d}</text>`).join('')}
+    ${today <= c.end ? `<line x1="${x(today)}" x2="${x(today)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--cyan)" stroke-opacity=".35"/><text x="${x(today) - 4}" y="${H - m.b - 5}" text-anchor="end" style="fill:var(--cyan)">today</text>` : ''}
+    <path d="${bline}" fill="none" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <path d="${line}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${lp ? `<text x="${x(lp.d) + 8}" y="${ly + 3}" class="lab" paint-order="stroke" stroke="#111B31" stroke-width="4">Daily</text>` : ''}
+    ${lb ? `<text x="${x(lb.d) + 8}" y="${lby + 3}" paint-order="stroke" stroke="#111B31" stroke-width="4">7-day avg</text>` : ''}
+    ${fired.map(e => { const p = pts.find(z => z.d === e.day); return p ? `<circle cx="${x(p.d)}" cy="${y(p.r)}" r="5" fill="var(--s-serious)" stroke="#111B31" stroke-width="2"/>` : ''; }).join('')}
+    <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--white)" stroke-opacity=".4" visibility="hidden"/>
+    <circle class="xd" r="4" fill="var(--series-1)" stroke="#111B31" stroke-width="2" visibility="hidden"/>
+    <rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" class="hit"/>
+  </svg>`;
+  const svg = $('chRate').querySelector('svg'), xh = svg.querySelector('.xh'), xd = svg.querySelector('.xd'), hit = svg.querySelector('.hit');
+  hit.onmousemove = e => {
+    const pt = svgPoint(svg, e);
+    const d = Math.round(c.start + (pt.x - m.l) / (W - m.l - m.r) * (c.end - c.start));
+    const p = pts.find(z => z.d === d);
+    xh.setAttribute('x1', x(d)); xh.setAttribute('x2', x(d)); xh.setAttribute('visibility', 'visible');
+    if (p) { xd.setAttribute('cx', x(d)); xd.setAttribute('cy', y(p.r)); xd.setAttribute('visibility', 'visible'); } else xd.setAttribute('visibility', 'hidden');
+    const dr = (DAILY[cid] || {})[d];
+    showTip(e, `<div class="th">Day ${d} · ${dateOf(d)}</div>${p ? tr('Claim rate', pct(p.r, 2)) + tr('7-day avg', p.b != null ? pct(p.b, 2) : '—') + tr('Claims', num(dr.cl)) + tr('Offer views', num(dr.v)) : tr('Claim rate', '—')}${fired.some(z => z.day === d) ? tr('Alert', 'Claim-rate anomaly') : ''}`);
+  };
+  hit.onmouseleave = () => { hideTip(); xh.setAttribute('visibility', 'hidden'); xd.setAttribute('visibility', 'hidden'); };
+}
+
+function barPath(x0, x1, yy, h, r) {
+  // rounded only at the far (data) end
+  const w = x1 - x0, dir = Math.sign(w) || 1, ar = Math.min(r, Math.abs(w));
+  if (Math.abs(w) < .5) return '';
+  if (dir > 0) return `M${x0},${yy}H${x1 - ar}Q${x1},${yy} ${x1},${yy + ar}V${yy + h - ar}Q${x1},${yy + h} ${x1 - ar},${yy + h}H${x0}Z`;
+  return `M${x0},${yy}H${x1 + ar}Q${x1},${yy} ${x1},${yy + ar}V${yy + h - ar}Q${x1},${yy + h} ${x1 + ar},${yy + h}H${x0}Z`;
+}
+
+function rootCause(cid, a) {
+  const c = CAMP[cid];
+  const win = rcWindows(cid, a), anchor = win.anchor;
+  const rows = win.ok ? q(ROOT_SQL, bind(anchor, { cid, ...win })) : [];
+  rows.forEach(r => { r.recent_claims ||= 0; r.base_claims ||= 0; r.delta = r.recent_claims - r.base_claims; });
+  const span2 = (f, t) => f === t ? 'Day ' + f : 'Days ' + f + '–' + t;
+  $('chanTitle').textContent = 'What changed, by channel';
+  $('chanCap').textContent = win.ok ? `Claims per day: ${span2(win.r_from, win.r_to)} vs ${span2(win.b_from, win.b_to)}${a && ['pace_hi', 'cap', 'ending'].includes(a.rule.id) ? ' (launch week)' : ''}` : 'Not enough history yet';
+
+  // diverging bars
+  const W = 560, rowH = 34, m = { l: 140, r: 90, t: 8, b: 8 }, H = m.t + m.b + rows.length * rowH;
+  const maxAbs = Math.max(1, ...rows.map(r => Math.abs(r.delta)));
+  const hasNeg = rows.some(r => r.delta < 0), hasPos = rows.some(r => r.delta > 0);
+  const zero = hasNeg && hasPos ? m.l + (W - m.l - m.r) / 2 : hasNeg ? W - m.r : m.l;
+  const span = hasNeg && hasPos ? (W - m.l - m.r) / 2 : (W - m.l - m.r);
+  const xv = v => zero + v / maxAbs * span;
+  $('chChan').innerHTML = rows.length ? `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Change in daily claims by channel">
+    <line x1="${zero}" x2="${zero}" y1="${m.t - 4}" y2="${H - m.b + 4}" stroke="rgba(136,146,164,.5)"/>
+    ${rows.map((r, i) => {
+      const yy = m.t + i * rowH + 7, h = rowH - 14;
+      const x1 = xv(r.delta);
+      const lbl = (r.delta >= 0 ? '+' : '−') + num(Math.abs(r.delta)) + '/day';
+      const lx = r.delta >= 0 ? Math.max(x1, zero) + 6 : Math.min(x1, zero) - 6;
+      return `<g class="bar" data-i="${i}">
+        <rect x="0" y="${m.t + i * rowH}" width="${W}" height="${rowH}" fill="transparent"/>
+        <text x="${m.l - 12}" y="${yy + h / 2 + 4}" text-anchor="end" class="lab">${esc(CH_LABEL[r.channel])}</text>
+        <path d="${barPath(zero, x1, yy, h, 4)}" fill="${r.delta >= 0 ? 'var(--series-1)' : 'var(--neg)'}"/>
+        <text x="${lx}" y="${yy + h / 2 + 4}" text-anchor="${r.delta >= 0 ? 'start' : 'end'}" class="lab">${lbl}</text>
+      </g>`;
+    }).join('')}
+  </svg>` : '<div class="empty">Not enough history yet.</div>';
+  $('chChan').querySelectorAll('g.bar').forEach(g => {
+    const r = rows[+g.dataset.i];
+    g.onmousemove = e => showTip(e, `<div class="th">${esc(CH_LABEL[r.channel])}</div>${tr('Claims/day before', num(r.base_claims))}${tr('Claims/day recent', num(r.recent_claims))}${tr('Claim rate before', r.base_rate != null ? pct(r.base_rate, 1) : '—')}${tr('Claim rate recent', r.recent_rate != null ? pct(r.recent_rate, 1) : '—')}${tr('Views/day recent', r.recent_views != null ? num(r.recent_views) : '—')}`);
+    g.onmouseleave = hideTip;
+  });
+  $('chanTable').innerHTML = `<thead><tr><th>Channel</th><th class="r">Before</th><th class="r">Recent</th><th class="r">Rate before</th><th class="r">Rate recent</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(CH_LABEL[r.channel])}</td><td class="r">${num(r.base_claims)}</td><td class="r">${num(r.recent_claims)}</td><td class="r">${r.base_rate != null ? pct(r.base_rate, 1) : '—'}</td><td class="r">${r.recent_rate != null ? pct(r.recent_rate, 1) : '—'}</td></tr>`).join('')}</tbody>`;
+
+  $('verdict').innerHTML = (win.ok ? verdict(c, a, rows, anchor) : '<div class="kicker">Health check</div><h3>Not enough history yet.</h3><p>The breakdown needs a few days of data before the window it compares.</p>') + `<details class="sql"><summary>The SQL behind this breakdown</summary><pre>${hl(ROOT_SQL)}</pre></details>`;
+}
+
+function verdict(c, a, rows, anchor) {
+  const sumAbs = rows.reduce((s, r) => s + Math.abs(r.delta), 0) || 1;
+  const totBase = rows.reduce((s, r) => s + r.base_claims, 0) || 1;
+  const top = rows[0];
+  const head = a ? `<div class="kicker">${a.status === 'open' ? 'Open' : 'Resolved'} · ${esc(a.rule.name)} · fired Day ${a.opened}</div>` : `<div class="kicker">No alert · health check</div>`;
+  let h = '', p = '', act = '';
+  const rule = a ? a.rule.id : null;
+
+  if (rule === 'voucher') {
+    const d = a.openData;
+    const left = d.issued - d.redeemed;
+    h = `${num(left)} vouchers are about to lapse.`;
+    p = `Batch <strong>${esc(a.entity)}</strong> had ${pct(d.redeemed / d.issued)} redeemed on Day ${a.opened}, with ${d.days_left} days left. A newer batch started on Day 12 and took 40% of daily redemptions, so the older batch slowed down just as its expiry got close.`;
+    act = `Send a reminder push to holders of ${esc(a.entity)} that names the expiry date, or extend it by 7 days. The budget stays the same, because unredeemed vouchers cost nothing.`;
+  } else if (rule === 'pace_lo' || (top && Math.abs(top.delta) / totBase < .15 && (rule === 'ending' || !a))) {
+    const dur = c.end - c.start + 1, need = c.budget / dur;
+    let s = 0, n = 0; for (let i = anchor - 6; i <= anchor; i++) { const r = (DAILY[c.id] || {})[i]; if (r) { s += r.spend; n++; } }
+    const avg = n ? s / n : 0;
+    if (rule === 'pace_lo' || rule === 'ending') {
+      h = 'No single channel broke. The campaign has under-delivered since launch.';
+      p = `Channel volumes are flat against the week before, so nothing changed suddenly. The campaign has spent about <strong>${inr(avg)}/day</strong> against the <strong>${inr(need)}/day</strong> it needs to use its budget by Day ${c.end}. Claim rates are low in every channel, which points to the offer and the audience rather than to tracking.`;
+      act = `Widen the audience (the dormant segment may be too narrow) or raise the reward for the first transaction. If neither is possible, move about ${inr(Math.max(0, c.budget - cumSpend(c.id, anchor) - avg * Math.max(0, c.end - anchor)))} to a campaign that is over-pacing.`;
+    } else {
+      h = 'Nothing unusual by channel.';
+      p = `Daily claims in every channel are within ${pct(Math.abs(top.delta) / totBase)} of the week before. Spend is about ${inr(avg)}/day against the ${inr(need)}/day plan.`;
+      act = 'No action needed.';
+    }
+  } else if (top) {
+    const share = Math.abs(top.delta) / sumAbs;
+    const lab = CH_LABEL[top.channel];
+    if (top.delta > 0 && top.channel === 'unknown') {
+      h = 'The offer code has probably leaked outside the app.';
+      p = `<strong>${pct(share)}</strong> of the change in claims comes from <strong>${lab}</strong> traffic. It went from ${num(top.base_claims)} to ${num(top.recent_claims)} claims a day, with a claim rate of <strong>${pct(top.recent_rate || 0)}</strong>. In-app placements convert at 3–8%. People don't claim at 50%+ unless they already know the reward exists, which usually means the code is on a coupon or deal site.`;
+      act = 'Rotate the code and require an in-app eligibility check. Add a daily spend cap until the leak is closed. Without this, the Diwali budget runs out before Diwali.';
+    } else if (top.delta > 0 && top.channel === 'partner') {
+      h = 'A partner placement is driving the extra spend.';
+      p = `<strong>${pct(share)}</strong> of the change comes from <strong>${lab}</strong>: ${num(top.base_claims)} → ${num(top.recent_claims)} claims a day. Offer views rose by the same amount and the claim rate held at ${pct(top.recent_rate || 0, 1)}. That means more people are seeing the offer, not that something is wrong with it. A partner most likely gave it a homepage slot.`;
+      act = 'Check with the partnerships team. If the extra volume is welcome, add budget now, while the placement is live. If not, cap daily spend on the partner channel so the campaign lasts to its end date.';
+    } else if (top.delta < 0 && top.recent_rate != null && top.base_rate && top.recent_rate < top.base_rate * .4 && top.recent_views > top.base_views * .7) {
+      h = `${lab}: people see the offer but can't claim it.`;
+      p = `<strong>${lab}</strong> explains <strong>${pct(share)}</strong> of the change. Views held steady at about ${num(top.recent_views)} a day, but claims fell from ${num(top.base_claims)} to ${num(top.recent_claims)} a day, and the claim rate went from ${pct(top.base_rate, 1)} to ${pct(top.recent_rate, 1)}. When traffic stays and conversion collapses, the claim flow is broken.`;
+      act = `Tap the ${lab.toLowerCase()} creative on a test device. Check the deep link and the landing page, and look for a release on Day ${anchor} that touched them. Hotfix it or swap the creative.`;
+    } else {
+      h = `${lab} explains most of the change.`;
+      p = `<strong>${lab}</strong> accounts for ${pct(share)} of the change in claims: ${num(top.base_claims)} → ${num(top.recent_claims)} a day. Its claim rate moved from ${top.base_rate != null ? pct(top.base_rate, 1) : '—'} to ${top.recent_rate != null ? pct(top.recent_rate, 1) : '—'}.`;
+      act = `Start with ${lab.toLowerCase()}. Check for changes in targeting, creative or placement around Day ${anchor}.`;
+    }
+  }
+  return `${head}<h3>${h}</h3><p>${p}</p><div class="act"><div class="kicker">Suggested next step</div><p style="margin:0">${act}</p></div>`;
+}
+
+/* =========================================================
+   RULES GRID
+   ========================================================= */
+function hl(sql) {
+  return esc(sql)
+    .replace(/(--[^\n]*)/g, '<span class="cm">$1</span>')
+    .replace(/\b(WITH|AS|SELECT|FROM|WHERE|GROUP BY|ORDER BY|HAVING|LEFT JOIN|JOIN|ON|AND|OR|BETWEEN|CASE|WHEN|THEN|END|SUM|AVG|COUNT|DISTINCT|COALESCE|NULLIF|MIN|ABS|DESC)\b/g, '<span class="kw">$1</span>')
+    .replace(/(:[a-z_]+)/g, '<span class="pm">$1</span>');
+}
+function renderRules() {
+  $('rulesGrid').innerHTML = RULES.map(r => `<div class="card rule">
+    <div class="rh"><h3>${esc(r.name)}</h3><span class="pill">${r.tag}</span></div>
+    <p>${esc(r.desc)}</p>
+    <div class="fields">${r.fields.map(f => `<label>${f.label} (${f.unit})<input type="number" data-k="${f.k}" step="${f.step}" min="0" value="${f.pct ? Math.round(P[f.k] * 100) : P[f.k]}"></label>`).join('')}</div>
+    <div class="fires" id="fires-${r.id}"></div>
+    <details class="sql"><summary>SQL</summary><pre>${hl(r.sql)}</pre></details>
+  </div>`).join('');
+  $('rulesGrid').querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+    const k = inp.dataset.k, f = RULES.flatMap(r => r.fields).find(x => x.k === k);
+    let v = parseFloat(inp.value); if (isNaN(v) || v < 0) { v = f.pct ? P[k] * 100 : P[k]; }
+    P[k] = f.pct ? v / 100 : v;
+    $('rulesGrid').querySelectorAll(`input[data-k="${k}"]`).forEach(o => { if (o !== inp) o.value = inp.value; });
+    lastSeenEvents = Infinity; // don't flash the whole feed after a threshold change
+    render(); lastSeenEvents = state.events.length;
+  }));
+}
+function renderRuleCounts() {
+  for (const r of RULES) {
+    const n = state.all.filter(a => a.rule.id === r.id).length, o = state.open.filter(a => a.rule.id === r.id).length;
+    $('fires-' + r.id).innerHTML = `Days 2–${today}: <b>${n}</b> alert${n === 1 ? '' : 's'} fired · <b>${o}</b> open now`;
+  }
+}
+
+/* =========================================================
+   SQL CONSOLE
+   ========================================================= */
+const PRESETS = [
+  { name: 'Campaign status today', sql: STATUS_CTE + `\nSELECT id, name, spent, budget,\n       ROUND(burn, 3) AS burn, ROUND(elapsed, 3) AS elapsed,\n       ROUND(burn / elapsed, 2) AS pace\nFROM status\nORDER BY pace DESC` },
+  ...RULES.map(r => ({ name: 'Rule: ' + r.name, sql: r.sql })),
+  { name: 'Root cause by channel (selected campaign)', sql: ROOT_SQL },
+  { name: 'Daily claims by channel (selected campaign)', sql: `SELECT day, channel, impressions, claims, spend,\n       ROUND(claims * 100.0 / impressions, 2) AS claim_rate_pct\nFROM daily_channel\nWHERE campaign_id = :cid AND day <= :today\nORDER BY day DESC, claims DESC\nLIMIT 50` },
+  { name: 'Schema', sql: `SELECT name, sql FROM sqlite_master WHERE type = 'table'` },
+];
+function consoleBind() {
+  const a = state && state.all.find(x => x.key === selKey && x.cid === selCid);
+  const { r_from, r_to, b_from, b_to } = rcWindows(selCid, a);
+  return bind(today, { cid: selCid, r_from, r_to, b_from, b_to });
+}
+function refreshParams() {
+  $('paramList').innerHTML = 'Bound: ' + Object.entries(consoleBind()).map(([k, v]) => `<b>${k}</b> = ${typeof v === 'number' ? +v.toFixed(3) : "'" + esc(v) + "'"}`).join(' · ');
+}
+function runSql() {
+  const sql = $('sqlText').value;
+  const t0 = performance.now();
+  try {
+    const res = db.exec(sql, consoleBind());
+    const ms = (performance.now() - t0).toFixed(1);
+    if (!res.length) { $('sqlResult').innerHTML = '<div class="empty">Query ran. It returned no rows, so no rule would fire for this.</div>'; $('sqlMeta').textContent = `0 rows · ${ms} ms`; return; }
+    const { columns, values } = res[res.length - 1];
+    const fmt = v => typeof v === 'number' && !Number.isInteger(v) ? +v.toFixed(4) : v;
+    $('sqlResult').innerHTML = `<table class="data"><thead><tr>${columns.map(cn => `<th>${esc(cn)}</th>`).join('')}</tr></thead><tbody>${values.slice(0, 500).map(row => `<tr>${row.map(v => `<td${typeof v === 'number' ? ' class="r"' : ''}>${v === null ? '<span style="color:var(--gray)">NULL</span>' : esc(fmt(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    $('sqlMeta').textContent = `${values.length} row${values.length === 1 ? '' : 's'}${values.length > 500 ? ' (showing 500)' : ''} · ${ms} ms · Day ${today}`;
+  } catch (err) {
+    $('sqlResult').innerHTML = `<div class="err">${esc(err.message)}</div>`; $('sqlMeta').textContent = '';
+  }
+}
+function initConsole() {
+  $('preset').innerHTML = PRESETS.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('');
+  $('preset').onchange = () => { $('sqlText').value = PRESETS[+$('preset').value].sql; runSql(); };
+  $('sqlText').value = PRESETS[0].sql;
+  $('runSql').onclick = runSql;
+  $('sqlText').addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runSql(); } });
+  runSql();
+}
+
+/* =========================================================
+   EVENTS
+   ========================================================= */
+function setDay(d) { today = Math.max(3, Math.min(30, d)); render(); }
+function stop() { clearInterval(playing); playing = null; $('bPlay').textContent = '▶ Play'; $('bPlay').setAttribute('aria-label', 'Play'); }
+function play() {
+  if (playing) return stop();
+  if (today >= 30) { lastSeenEvents = 0; acked.clear(); setDay(3); }
+  $('bPlay').textContent = '❚❚ Pause'; $('bPlay').setAttribute('aria-label', 'Pause');
+  playing = setInterval(() => { if (today >= 30) return stop(); setDay(today + 1); }, 1100);
+}
+function selectCampaign(cid, key = null, scroll = false) {
+  selCid = cid; selKey = key;
+  renderTable(); renderDrill(); refreshParams();
+  if (scroll) $('rootcause').scrollIntoView({ behavior: 'smooth' });
+}
+
+function init() {
+  db = new SQL.Database();
+  generate(db);
+  loadDaily();
+  $('campSelect').innerHTML = CAMPAIGNS.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  $('campSelect').onchange = () => selectCampaign($('campSelect').value);
+  const qs = new URLSearchParams(location.search);
+  if (+qs.get('day') >= 3 && +qs.get('day') <= 30) today = +qs.get('day');
+  if (CAMP[qs.get('c')]) selCid = qs.get('c');
+  renderRules();
+  state = replay(today); lastSeenEvents = state.events.length;
+  render();
+  initConsole();
+
+  $('dayRange').oninput = () => { stop(); setDay(+$('dayRange').value); };
+  $('bPrev').onclick = () => { stop(); setDay(today - 1); };
+  $('bNext').onclick = () => { stop(); setDay(today + 1); };
+  $('bPlay').onclick = play;
+  $('heroPlay').addEventListener('click', () => { if (!playing) setTimeout(play, 500); });
+  $('campRows').onclick = e => { const tr = e.target.closest('tr[data-cid]'); if (tr) selectCampaign(tr.dataset.cid, null, true); };
+  $('feed').onclick = e => {
+    const o = e.target.closest('[data-open]'), k = e.target.closest('[data-ack]');
+    if (o) { const a = state.all.find(x => x.key === o.dataset.open); if (a) { stop(); selectCampaign(a.cid, a.key, true); } }
+    if (k) { acked.add(k.dataset.ack); renderFeed(); }
+  };
+  $('alertChips').onclick = e => { const b = e.target.closest('[data-key]'); if (b) { selKey = b.dataset.key; renderDrill(); } };
+  document.querySelectorAll('[data-feed]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-feed]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+    $('feedSlack').hidden = b.dataset.feed !== 'slack'; $('feedEmail').hidden = b.dataset.feed !== 'email';
+  });
+
+  $('loading').classList.add('gone');
+}
+
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } }), { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+if (typeof initSqlJs !== 'function') {
+  $('loading').innerHTML = '<div class="err">Couldn\'t load sql.js from the CDN. Check your connection and reload.</div>';
+} else {
+  initSqlJs({ locateFile: f => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f })
+    .then(SQL_ => { window.SQL = SQL_; init(); })
+    .catch(err => { $('loading').innerHTML = `<div class="err">Couldn't start SQLite: ${esc(err.message)}</div>`; console.error(err); });
+}
+</script>
+</body>
+</html>
