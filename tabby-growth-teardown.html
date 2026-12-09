@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Growth Teardown: Tabby's "Approved → First Purchase" Gap · Ashique George</title>
+<meta name="description" content="A growth teardown of a UAE buy-now-pay-later app: the onboarding and reward funnel, the weakest step, a clickable prototype of the fix, and a metrics and experiment plan.">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #0A0F1E;
+    --navy2: #0D1526;
+    --navy3: #111B31;
+    --blue: #1E6BFF;
+    --cyan: #00D4FF;
+    --white: #F0F4FF;
+    --body: #B0BBCC;
+    --gray: #8892A4;
+    --gray2: #1C2438;
+    --border: rgba(30,107,255,0.15);
+    --border-strong: rgba(30,107,255,0.4);
+    --good: #3DD68C;
+    --warn: #FFB547;
+    --bad: #FF6B6B;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--navy); color: var(--white);
+    font-family: 'DM Sans', sans-serif; line-height: 1.6;
+    overflow-x: hidden;
+  }
+  a { color: var(--cyan); }
+  .mono { font-family: 'DM Mono', monospace; }
+
+  /* NAV */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.1rem 4rem;
+    background: rgba(10,15,30,0.85); backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.1rem; color: var(--white); text-decoration: none; }
+  .nav-logo span { color: var(--blue); }
+  .nav-links { display: flex; gap: 2rem; list-style: none; }
+  .nav-links a {
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--gray);
+    text-decoration: none; letter-spacing: 0.08em; text-transform: uppercase; transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--blue); }
+
+  section { padding: 5.5rem 4rem; max-width: 1240px; margin: 0 auto; }
+  .band { background: var(--navy2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .section-tag {
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--blue);
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+  .section-tag::after { content: ''; flex: 1; max-width: 60px; height: 1px; background: var(--blue); }
+  h2 {
+    font-family: 'Syne', sans-serif; font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+    font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 1.25rem;
+  }
+  h3 { font-family: 'Syne', sans-serif; font-size: 1.15rem; font-weight: 700; margin-bottom: .6rem; }
+  .lede { color: var(--body); font-weight: 300; font-size: 1.05rem; max-width: 760px; margin-bottom: 2.5rem; }
+  p { color: var(--body); font-weight: 300; }
+  strong { color: var(--white); font-weight: 500; }
+
+  .card {
+    background: var(--navy2); border: 1px solid var(--border); border-radius: 12px; padding: 1.75rem;
+  }
+  .band .card { background: var(--navy3); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; }
+  .kicker {
+    font-family: 'DM Mono', monospace; font-size: .66rem; color: var(--cyan);
+    letter-spacing: .1em; text-transform: uppercase; margin-bottom: .6rem;
+  }
+  .pill {
+    display: inline-block; font-family: 'DM Mono', monospace; font-size: .64rem;
+    letter-spacing: .06em; text-transform: uppercase; padding: .25rem .6rem; border-radius: 100px;
+    border: 1px solid var(--border-strong); color: var(--cyan); background: rgba(0,212,255,.06);
+  }
+  .note {
+    font-family: 'DM Mono', monospace; font-size: .7rem; color: var(--gray);
+    border-left: 2px solid var(--warn); padding: .5rem .9rem; margin-top: 1.25rem; background: rgba(255,181,71,.05);
+  }
+  ul.clean { list-style: none; }
+  ul.clean li { position: relative; padding-left: 1.1rem; margin-bottom: .5rem; color: var(--body); font-weight: 300; font-size: .92rem; }
+  ul.clean li::before { content: '→'; position: absolute; left: 0; color: var(--blue); font-size: .8rem; top: .1rem; }
+
+  /* HERO */
+  #hero { padding-top: 9rem; padding-bottom: 4rem; }
+  .hero-eyebrow { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  h1 {
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: clamp(2.3rem, 5.6vw, 4.4rem); line-height: 1.02; letter-spacing: -0.035em; margin-bottom: 1.5rem;
+  }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--blue), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tldr { margin-top: 3rem; }
+  .tldr .card { padding: 1.4rem 1.5rem; }
+  .tldr .num { font-family: 'DM Mono', monospace; font-size: .66rem; color: var(--blue); letter-spacing: .1em; margin-bottom: .5rem; }
+  .tldr p { font-size: .9rem; }
+  .jump { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.5rem; border-radius: 8px;
+    font-family: 'DM Mono', monospace; font-size: .74rem; letter-spacing: .06em; text-transform: uppercase;
+    text-decoration: none; transition: all .2s; cursor: pointer; border: 1px solid var(--border-strong);
+    background: transparent; color: var(--white);
+  }
+  .btn.primary { background: var(--blue); border-color: var(--blue); }
+  .btn:hover { transform: translateY(-2px); border-color: var(--cyan); }
+
+  /* FUNNEL */
+  .funnel-wrap { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem; align-items: start; }
+  .funnel { display: flex; flex-direction: column; gap: 6px; }
+  .f-row { display: grid; grid-template-columns: 170px 1fr 52px; align-items: center; gap: .9rem; cursor: pointer; padding: 4px 0; border-radius: 6px; }
+  .f-label { font-size: .84rem; color: var(--white); line-height: 1.25; }
+  .f-label small { display: block; font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); letter-spacing: .04em; }
+  .f-track { height: 26px; position: relative; }
+  .f-bar { height: 100%; border-radius: 0 4px 4px 0; background: #3B7BFF; transition: background .2s, width .9s cubic-bezier(.2,.8,.2,1); width: 0; }
+  .f-row:hover .f-bar, .f-row.active .f-bar { background: #6FA0FF; }
+  .f-row.weak .f-bar { background: var(--bad); }
+  .f-row.weak:hover .f-bar, .f-row.weak.active .f-bar { background: #FF8F8F; }
+  .f-val { font-family: 'DM Mono', monospace; font-size: .78rem; color: var(--white); text-align: right; }
+  .f-drop { padding-left: calc(170px + .9rem); font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); margin: -2px 0 2px; }
+  .f-drop.weak { color: var(--bad); }
+  .stage-detail { position: sticky; top: 6rem; min-height: 280px; }
+  .stage-detail .row { display: flex; gap: .5rem; margin: .9rem 0 .35rem; font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--gray); letter-spacing: .08em; text-transform: uppercase; }
+  .stage-detail p { font-size: .9rem; }
+  .tbl-toggle { margin-top: 1rem; background: none; border: none; color: var(--cyan); font-family: 'DM Mono', monospace; font-size: .68rem; cursor: pointer; letter-spacing: .06em; text-transform: uppercase; }
+  table.data { width: 100%; border-collapse: collapse; margin-top: .75rem; font-size: .82rem; }
+  table.data th, table.data td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--border); color: var(--body); font-weight: 300; }
+  table.data th { font-family: 'DM Mono', monospace; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); font-weight: 400; }
+  table.data td.r, table.data th.r { text-align: right; font-family: 'DM Mono', monospace; }
+
+  /* LOOP */
+  .loop { display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; margin-top: 1rem; position: relative; }
+  .loop-step { background: var(--navy3); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; position: relative; }
+  .loop-step:not(:last-child)::after { content: '→'; position: absolute; right: -.7rem; top: 50%; transform: translateY(-50%); color: var(--blue); z-index: 2; font-size: .9rem; }
+  .loop-step .n { font-family: 'DM Mono', monospace; font-size: .6rem; color: var(--blue); letter-spacing: .1em; }
+  .loop-step h4 { font-size: .9rem; margin: .3rem 0 .35rem; font-weight: 500; }
+  .loop-step p { font-size: .78rem; }
+  .loop-step.gap { border-color: rgba(255,107,107,.55); background: rgba(255,107,107,.06); }
+  .loop-back { margin-top: .9rem; font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--gray); text-align: center; border: 1px dashed var(--border-strong); border-radius: 8px; padding: .6rem; }
+
+  /* DIAGNOSIS */
+  .evidence { counter-reset: ev; }
+  .evidence .card { position: relative; }
+  .why-table td:first-child { color: var(--white); font-weight: 400; }
+
+  /* PROTOTYPE */
+  .proto { display: grid; grid-template-columns: 340px 1fr; gap: 3rem; align-items: start; }
+  .flow-switch { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 100px; padding: 4px; margin-bottom: 1.5rem; background: var(--navy3); }
+  .flow-switch button {
+    border: none; background: none; color: var(--gray); padding: .55rem 1.1rem; border-radius: 100px; cursor: pointer;
+    font-family: 'DM Mono', monospace; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .flow-switch button.on { background: var(--blue); color: #fff; }
+  .phone {
+    width: 320px; height: 660px; border-radius: 44px; padding: 12px; background: #05070D;
+    border: 1px solid #2A3550; box-shadow: 0 30px 80px rgba(30,107,255,.18), inset 0 0 0 2px #151C2E;
+    position: relative; margin: 0 auto;
+  }
+  .screen {
+    width: 100%; height: 100%; border-radius: 34px; overflow: hidden; position: relative;
+    background: #F7F7FB; color: #14142B; font-family: 'DM Sans', sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 92px; height: 24px; background: #05070D; border-radius: 20px; z-index: 5; }
+  .sbar { height: 44px; flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 24px 6px; font-size: 11px; font-weight: 600; color: #14142B; }
+  .sc { flex: 1; padding: 14px 20px 20px; display: flex; flex-direction: column; overflow-y: auto; animation: slideIn .28s ease; }
+  .sc::-webkit-scrollbar { width: 0; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+  .sc h5 { font-family: 'Syne', sans-serif; font-size: 22px; line-height: 1.12; letter-spacing: -.02em; margin-bottom: 8px; color: #14142B; }
+  .sc .sub { font-size: 13px; color: #5B5B76; line-height: 1.45; margin-bottom: 16px; }
+  .sc .spacer { flex: 1; }
+  .a-btn {
+    width: 100%; border: none; border-radius: 14px; padding: 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: #4B3BFF; color: #fff; font-family: 'DM Sans', sans-serif; transition: transform .15s, filter .15s;
+  }
+  .a-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .a-btn.ghost { background: transparent; color: #4B3BFF; margin-top: 6px; }
+  .a-btn:disabled { background: #C9C6F5; cursor: not-allowed; transform: none; }
+  .a-back { background: none; border: none; font-size: 18px; color: #14142B; cursor: pointer; align-self: flex-start; margin-bottom: 8px; padding: 0 4px 0 0; }
+  .a-input { border: 1.5px solid #E1E0EE; background: #fff; border-radius: 12px; padding: 13px 14px; font-size: 15px; color: #14142B; display: flex; gap: 10px; margin-bottom: 10px; }
+  .a-input .cc { color: #5B5B76; border-right: 1px solid #E1E0EE; padding-right: 10px; }
+  .otp { display: flex; gap: 8px; margin-bottom: 14px; }
+  .otp span { flex: 1; height: 48px; border-radius: 10px; background: #fff; border: 1.5px solid #E1E0EE; display: grid; place-items: center; font-size: 19px; font-weight: 600; }
+  .otp span.f { border-color: #4B3BFF; }
+  .logo-blob { width: 64px; height: 64px; border-radius: 20px; background: linear-gradient(135deg, #4B3BFF, #00B8D9); display: grid; place-items: center; color: #fff; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 24px; margin: 40px 0 22px; }
+  .hero-art { border-radius: 18px; background: linear-gradient(160deg, #EAE8FF, #DDF6FB); height: 170px; margin-bottom: 20px; display: flex; align-items: flex-end; padding: 14px; gap: 8px; }
+  .hero-art .seg { flex: 1; background: #4B3BFF; border-radius: 8px; color: #fff; font-size: 10px; font-weight: 600; padding: 6px; text-align: center; }
+  .hero-art .seg:nth-child(1) { height: 30%; } .hero-art .seg:nth-child(2) { height: 50%; opacity: .8; } .hero-art .seg:nth-child(3) { height: 70%; opacity: .65; } .hero-art .seg:nth-child(4) { height: 90%; opacity: .5; }
+  .scan { height: 190px; border-radius: 16px; background: #1A1A2E; position: relative; margin-bottom: 14px; overflow: hidden; display: grid; place-items: center; }
+  .scan .frame { width: 78%; height: 58%; border: 2px dashed rgba(255,255,255,.6); border-radius: 10px; display: grid; place-items: center; color: rgba(255,255,255,.7); font-size: 11px; }
+  .scan .laser { position: absolute; left: 11%; right: 11%; height: 2px; background: #00E5A0; box-shadow: 0 0 12px #00E5A0; animation: laser 1.6s ease-in-out infinite alternate; }
+  @keyframes laser { from { top: 24%; } to { top: 76%; } }
+  .tip { font-size: 11.5px; color: #5B5B76; background: #fff; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; display: flex; gap: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { border: 1.5px solid #E1E0EE; background: #fff; border-radius: 100px; padding: 9px 13px; font-size: 13px; cursor: pointer; user-select: none; transition: all .15s; color: #14142B; font-family: 'DM Sans', sans-serif; }
+  .chip.on { border-color: #4B3BFF; background: #EEEBFF; color: #2D1FD6; font-weight: 600; }
+  .limit { background: linear-gradient(135deg, #2D1FD6, #4B3BFF 60%, #00A3C4); color: #fff; border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+  .limit .l1 { font-size: 11px; opacity: .8; }
+  .limit .l2 { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+  .limit .l3 { font-size: 11px; opacity: .85; margin-top: 2px; }
+  .quest { background: #fff; border-radius: 16px; padding: 14px; border: 1.5px solid #E1E0EE; margin-bottom: 12px; }
+  .quest .qh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .quest .qt { font-weight: 700; font-size: 13.5px; }
+  .quest .timer { font-size: 10.5px; font-weight: 600; color: #B4540A; background: #FFF1DF; padding: 3px 8px; border-radius: 100px; }
+  .qbar { height: 6px; background: #ECEBF5; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+  .qbar i { display: block; height: 100%; background: #4B3BFF; border-radius: 4px; transition: width .6s; }
+  .qi { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; font-size: 12.5px; border-top: 1px solid #F0EFF7; }
+  .qi:first-of-type { border-top: none; }
+  .qi .dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #C9C6E0; flex-shrink: 0; display: grid; place-items: center; font-size: 11px; color: #fff; }
+  .qi.done .dot { background: #12A150; border-color: #12A150; }
+  .qi.next .dot { border-color: #4B3BFF; border-width: 2px; }
+  .qi .rw { display: block; font-size: 11px; color: #12A150; font-weight: 600; margin-top: 1px; }
+  .qi.done .tx { color: #8A8AA3; text-decoration: line-through; }
+  .search { background: #fff; border: 1.5px solid #E1E0EE; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: #9A9AB0; margin-bottom: 14px; }
+  .cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .cat-grid div { background: #fff; border-radius: 12px; aspect-ratio: 1; display: grid; place-items: center; font-size: 10px; color: #5B5B76; text-align: center; padding: 4px; border: 1px solid #ECEBF5; }
+  .cat-grid b { display: block; font-size: 18px; }
+  .banner { background: #EAE8FF; border-radius: 14px; padding: 14px; font-size: 12.5px; color: #2D1FD6; margin-bottom: 10px; }
+  .store { background: #fff; border-radius: 14px; border: 1.5px solid #ECEBF5; padding: 11px; display: flex; gap: 11px; margin-bottom: 9px; cursor: pointer; transition: border-color .15s, transform .15s; text-align: left; width: 100%; font-family: 'DM Sans', sans-serif; color: #14142B; }
+  .store:hover { border-color: #4B3BFF; transform: translateY(-1px); }
+  .store .ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex-shrink: 0; }
+  .store .nm { font-weight: 700; font-size: 13px; }
+  .store .meta { font-size: 11px; color: #7A7A93; }
+  .store .split { font-size: 11.5px; color: #2D1FD6; font-weight: 600; margin-top: 2px; }
+  .store .cb { font-size: 10.5px; color: #12A150; font-weight: 600; }
+  .sec-l { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8A8AA3; margin: 4px 0 8px; }
+  .sched { background: #fff; border-radius: 14px; border: 1.5px solid #ECEBF5; padding: 6px 12px; margin-bottom: 10px; }
+  .sched div { display: flex; justify-content: space-between; padding: 8px 0; font-size: 12.5px; border-top: 1px solid #F0EFF7; }
+  .sched div:first-child { border-top: none; font-weight: 700; }
+  .sched span:first-child { color: #5B5B76; }
+  .sched div:first-child span:first-child { color: #14142B; }
+  .cashback { background: #E7F8EE; color: #0B7A3B; font-size: 12px; font-weight: 600; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .product { display: flex; gap: 12px; align-items: center; background: #fff; border-radius: 14px; padding: 12px; border: 1.5px solid #ECEBF5; margin-bottom: 12px; }
+  .product .ic { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; font-size: 26px; }
+  .big-check { width: 72px; height: 72px; border-radius: 50%; background: #12A150; color: #fff; display: grid; place-items: center; font-size: 34px; margin: 26px auto 16px; animation: pop .4s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+  .center { text-align: center; }
+  .toggle-row { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 12px; padding: 11px 12px; font-size: 12.5px; border: 1.5px solid #ECEBF5; margin-bottom: 10px; }
+  .tgl { width: 38px; height: 22px; border-radius: 20px; background: #12A150; position: relative; cursor: pointer; flex-shrink: 0; }
+  .tgl::after { content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #fff; top: 2px; right: 2px; transition: right .2s; }
+  .tgl.off { background: #C9C6E0; } .tgl.off::after { right: 18px; }
+  .deadend { border: 2px dashed #FF6B6B; border-radius: 14px; padding: 10px 12px; font-size: 11.5px; color: #B3261E; background: #FFF0F0; margin-top: 4px; }
+  .hotspot { animation: pulse 1.8s infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(75,59,255,.45); } 60% { box-shadow: 0 0 0 9px rgba(75,59,255,0); } }
+
+  .annot { position: sticky; top: 6rem; }
+  .steps { display: flex; gap: 6px; margin-bottom: 1.25rem; flex-wrap: wrap; }
+  .steps button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--navy3); color: var(--gray); font-family: 'DM Mono', monospace; font-size: .7rem; cursor: pointer; }
+  .steps button.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .steps button.seen { color: var(--white); }
+  .annot h3 { font-size: 1.5rem; margin-bottom: .75rem; }
+  .annot .why { font-size: .95rem; margin-bottom: 1.25rem; }
+  .annot .tags { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+  .annot .tag-bad { border-color: rgba(255,107,107,.5); color: var(--bad); background: rgba(255,107,107,.06); }
+  .annot .tag-good { border-color: rgba(61,214,140,.5); color: var(--good); background: rgba(61,214,140,.06); }
+  .annot-nav { display: flex; gap: .75rem; margin-top: 1.5rem; }
+  .compare { margin-top: 2rem; }
+
+  /* METRICS */
+  .metric { display: flex; flex-direction: column; gap: .4rem; }
+  .metric .m-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1.05rem; }
+  .metric .m-def { font-family: 'DM Mono', monospace; font-size: .7rem; color: var(--gray); line-height: 1.55; }
+  .metric p { font-size: .86rem; }
+  .ns { border-color: var(--border-strong); background: linear-gradient(135deg, rgba(30,107,255,.12), rgba(0,212,255,.04)) !important; }
+  .ns .m-name { font-size: 1.4rem; }
+  .guard-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem 2rem; }
+  .guard { display: flex; gap: .75rem; align-items: flex-start; }
+  .guard .ico { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--warn); border: 1px solid rgba(255,181,71,.45); border-radius: 4px; padding: .1rem .35rem; margin-top: .2rem; flex-shrink: 0; }
+  .guard div { font-size: .88rem; color: var(--body); font-weight: 300; }
+  .guard b { color: var(--white); font-weight: 500; }
+
+  /* EXPERIMENT */
+  .arms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .arm .split { font-family: 'DM Mono', monospace; font-size: 1.6rem; color: var(--white); }
+  .arm p { font-size: .86rem; }
+  .calc { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2rem; align-items: center; }
+  .field { margin-bottom: 1.1rem; }
+  .field label { display: flex; justify-content: space-between; font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--gray); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .45rem; }
+  .field label output { color: var(--white); }
+  input[type=range] { width: 100%; accent-color: var(--blue); }
+  .calc-out { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+  .calc-out .card { padding: 1.25rem; }
+  .calc-out .big { font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -.02em; }
+  .calc-out .lbl { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--gray); letter-spacing: .08em; text-transform: uppercase; }
+  .decision td { vertical-align: top; }
+  .decision td:first-child { color: var(--white); font-weight: 400; white-space: nowrap; }
+
+  .timeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+  .timeline .card { border-top: 3px solid var(--blue); }
+  .timeline .wk { font-family: 'DM Mono', monospace; font-size: .64rem; color: var(--blue); letter-spacing: .1em; text-transform: uppercase; margin-bottom: .4rem; }
+  .timeline p { font-size: .85rem; }
+
+  footer {
+    padding: 2rem 4rem; border-top: 1px solid var(--border);
+    font-family: 'DM Mono', monospace; font-size: .68rem; color: var(--gray); line-height: 1.7;
+    display: flex; justify-content: space-between; gap: 2rem; flex-wrap: wrap;
+  }
+  footer a { color: var(--gray); }
+
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s, transform .6s; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (max-width: 1024px) {
+    nav { padding: 1rem 2rem; }
+    section { padding: 4.5rem 2rem; }
+    .grid-4, .timeline { grid-template-columns: repeat(2, 1fr); }
+    .funnel-wrap, .proto, .calc { grid-template-columns: 1fr; }
+    .stage-detail, .annot { position: static; }
+    .loop { grid-template-columns: repeat(2, 1fr); }
+    .loop-step::after { display: none; }
+    footer { padding: 1.5rem 2rem; }
+  }
+  @media (max-width: 768px) {
+    .nav-links { display: none; }
+    section { padding: 3.5rem 1.25rem; }
+    #hero { padding-top: 7rem; }
+    .grid-2, .grid-3, .grid-4, .arms, .timeline, .guard-list, .calc-out { grid-template-columns: 1fr; }
+    .f-row { grid-template-columns: 110px 1fr 44px; gap: .6rem; }
+    .f-drop { padding-left: calc(110px + .6rem); }
+    .loop { grid-template-columns: 1fr; }
+    .phone { transform: scale(.92); transform-origin: top center; margin-bottom: -50px; }
+    footer { padding: 1.5rem 1.25rem; }
+    table.data { font-size: .76rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="index.html">AG<span>.</span></a>
+  <ul class="nav-links">
+    <li><a href="#funnel">Funnel</a></li>
+    <li><a href="#diagnosis">Weak point</a></li>
+    <li><a href="#prototype">Prototype</a></li>
+    <li><a href="#metrics">Metrics</a></li>
+    <li><a href="#experiment">Experiment</a></li>
+    <li><a href="index.html#projects">← Portfolio</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-eyebrow">
+    <span class="pill">Growth teardown</span>
+    <span class="pill">UAE · BNPL</span>
+    <span class="pill">Clickable prototype</span>
+  </div>
+  <h1>Tabby gets you approved.<br>Then it <em>goes quiet.</em></h1>
+  <p class="lede">I mapped the onboarding and rewards funnel of Tabby, the UAE buy-now-pay-later app, from install to repeat use. The weakest step comes after verification. A new user has a spending limit and nothing pointing them at a first purchase. I designed a <strong>Starter Quest</strong> to fill that gap, built it as a clickable prototype, and wrote the metrics and the experiment I'd use to test it.</p>
+  <div class="grid-4 tldr">
+    <div class="card"><div class="num">01 · FUNNEL</div><p>Seven stages, from install to repeat purchase. I sized each drop-off with clearly labelled working assumptions.</p></div>
+    <div class="card"><div class="num">02 · WEAK POINT</div><p>The step from <strong>verified to first purchase</strong>. The user has done the hard part, and the app then hands them a store directory.</p></div>
+    <div class="card"><div class="num">03 · FIX</div><p>Ask one question about intent, show the limit, then give a 7-day quest with picks for that user. On-time payment unlocks a limit boost.</p></div>
+    <div class="card"><div class="num">04 · TEST</div><p>A three-arm A/B test separates the effect of the UX from the effect of the cashback. The primary metric is D7 activation, with credit-risk guardrails.</p></div>
+  </div>
+  <div class="jump">
+    <a class="btn primary" href="#prototype">Try the prototype →</a>
+    <a class="btn" href="#experiment">See the experiment plan</a>
+  </div>
+  <div class="note">An independent concept made for my portfolio. I'm not affiliated with Tabby. The funnel is based on public walkthroughs of the app and on how BNPL onboarding usually works. Every number on this page is a labelled assumption for sizing, not Tabby data. The prototype is deliberately unbranded.</div>
+</section>
+
+<!-- CONTEXT -->
+<div class="band">
+<section id="context">
+  <div class="section-tag">Why this product</div>
+  <h2>A good fit for a growth case.</h2>
+  <div class="grid-3">
+    <div class="card reveal">
+      <div class="kicker">The market</div>
+      <h3>Dubai shops on instalments</h3>
+      <p>BNPL is now a normal way to pay at checkout in the UAE, both online and in store. Tabby and Tamara compete for the same shopper, so <strong>being the first app someone uses</strong> carries a lot of weight.</p>
+    </div>
+    <div class="card reveal">
+      <div class="kicker">The model</div>
+      <h3>Revenue starts at the first purchase</h3>
+      <p>BNPL earns mainly from merchant fees on each purchase. A user who verifies but never buys brings in no revenue and still costs money to acquire and verify. Activation is where the unit economics are decided.</p>
+    </div>
+    <div class="card reveal">
+      <div class="kicker">The constraint</div>
+      <h3>Growth can't outrun credit risk</h3>
+      <p>Any push to buy has to avoid encouraging overspending. That ruled out the obvious fixes, such as raising starting limits or offering big discounts, and shaped the guardrails in the plan below.</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<!-- FUNNEL -->
+<section id="funnel">
+  <div class="section-tag">01 · Funnel map</div>
+  <h2>Install to habit, stage by stage.</h2>
+  <p class="lede">The figures are per 100 installs. Click a stage to see what the user sees, where the friction is, and the data I'd pull to check my estimate.</p>
+  <div class="funnel-wrap">
+    <div>
+      <div class="funnel" id="funnel-chart" role="list" aria-label="Onboarding funnel, users remaining per 100 installs"></div>
+      <button class="tbl-toggle" id="tblToggle" aria-expanded="false">Show as table ↓</button>
+      <table class="data" id="funnelTable" hidden>
+        <thead><tr><th>Stage</th><th class="r">Users / 100</th><th class="r">Step conv.</th><th class="r">Lost</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="note">These are working assumptions for sizing, based on typical drop-offs in fintech KYC and BNPL activation. They are not Tabby data. The first thing I'd do in the role is replace them with event-level numbers.</div>
+    </div>
+    <div class="card stage-detail" id="stageDetail" aria-live="polite"></div>
+  </div>
+
+  <div style="margin-top:4rem;">
+    <div class="kicker">The rewards loop, after the first purchase</div>
+    <h3 style="font-size:1.4rem;">The rewards loop only starts once someone has already bought.</h3>
+    <p style="max-width:760px;">Repeat use is driven by paying on time, which builds trust, which raises the limit and unlocks perks, which leads to the next purchase. All of it is earned. Nothing in the loop reaches the user who is verified but hasn't bought, and that is the user most likely to churn.</p>
+    <div class="loop">
+      <div class="loop-step gap"><div class="n">STEP 0</div><h4>Verified, no purchase</h4><p>No reward and no goal. The user is given a store directory.</p></div>
+      <div class="loop-step"><div class="n">STEP 1</div><h4>First purchase</h4><p>Split into 4. The first payment is taken at checkout.</p></div>
+      <div class="loop-step"><div class="n">STEP 2</div><h4>On-time payments</h4><p>Auto-debit and reminders build a repayment history.</p></div>
+      <div class="loop-step"><div class="n">STEP 3</div><h4>Limit grows</h4><p>Higher spending power, plus cashback and deals on partner stores.</p></div>
+      <div class="loop-step"><div class="n">STEP 4</div><h4>Next purchase</h4><p>A bigger basket and a wider choice of stores. The loop repeats.</p></div>
+    </div>
+    <div class="loop-back">↺ Steps 1 to 4 reinforce each other. Step 0 sits outside the loop, and my fix brings it in.</div>
+  </div>
+</section>
+
+<!-- DIAGNOSIS -->
+<div class="band">
+<section id="diagnosis">
+  <div class="section-tag">02 · The weak point</div>
+  <h2>Verified, approved,<br>and left to browse.</h2>
+  <p class="lede">The KYC drop-off looks bigger in absolute numbers, but it's largely a regulatory cost, and the identity vendor sets much of the experience. The gap after approval is <strong>entirely a product decision</strong>. It loses the users the company has already paid the most to acquire.</p>
+
+  <div class="grid-3 evidence">
+    <div class="card reveal">
+      <div class="kicker">Signal 1 · Intent decays</div>
+      <h3>Motivation peaks at approval</h3>
+      <p>The user has just scanned their Emirates ID and been given a limit, so this is when they're most committed. The next screen is a grid of categories. There's no reason to act now, so most people close the app and wait until they happen to see Tabby at a checkout.</p>
+    </div>
+    <div class="card reveal">
+      <div class="kicker">Signal 2 · No next step</div>
+      <h3>Rewards start too late</h3>
+      <p>Cashback, limit increases and deals all depend on having bought already. A new user can't see the progression they're starting, so the limit feels like a fixed number and not a level they can grow.</p>
+    </div>
+    <div class="card reveal">
+      <div class="kicker">Signal 3 · Cost of the drop</div>
+      <h3>The most expensive user to lose</h3>
+      <p>By this point the user has paid acquisition, OTP and KYC costs. Each one who never buys is a fully paid-for user with no return. In my model, <strong>31 of every 48 verified users</strong> haven't bought within 7 days.</p>
+    </div>
+  </div>
+
+  <div class="card reveal" style="margin-top:1.25rem;">
+    <div class="kicker">Options I considered</div>
+    <table class="data why-table">
+      <thead><tr><th>Option</th><th>Upside</th><th>Why I didn't pick it</th></tr></thead>
+      <tbody>
+        <tr><td>Shorten KYC</td><td>Largest drop in absolute numbers</td><td>Regulators and the KYC vendor limit what can change. It also wouldn't fix what happens after approval.</td></tr>
+        <tr><td>Higher starting limit</td><td>Bigger first baskets</td><td>Direct credit risk. Approval is the wrong moment to take on more exposure.</td></tr>
+        <tr><td>Blanket first-purchase discount</td><td>Easy to ship</td><td>Pays people who would have bought anyway, and on its own the discount teaches nothing.</td></tr>
+        <tr><td><strong>Starter Quest (chosen)</strong></td><td>Uses the user's motivation at its peak. Brings in the rewards loop early. Tests the UX and the incentive separately.</td><td>Needs a model for personal picks and a cap on reward cost, both covered in the plan.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+
+<!-- PROTOTYPE -->
+<section id="prototype">
+  <div class="section-tag">03 · Clickable prototype</div>
+  <h2>Before and after.</h2>
+  <p class="lede">Tap through the phone. Use the switch to compare today's flow with the Starter Quest version. The notes beside it explain each design decision and the metric it should move.</p>
+
+  <div class="proto">
+    <div>
+      <div class="flow-switch" role="tablist" aria-label="Choose flow">
+        <button id="btnCurrent" role="tab" aria-selected="false">Current flow</button>
+        <button id="btnProposed" class="on" role="tab" aria-selected="true">Starter Quest</button>
+      </div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen" id="screen" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="annot">
+      <div class="steps" id="steps"></div>
+      <div class="kicker" id="annKicker"></div>
+      <h3 id="annTitle"></h3>
+      <p class="why" id="annWhy"></p>
+      <div class="tags" id="annTags"></div>
+      <div class="annot-nav">
+        <button class="btn" id="prevBtn">← Back</button>
+        <button class="btn primary" id="nextBtn">Next screen →</button>
+      </div>
+      <div class="card compare">
+        <div class="kicker">What changed</div>
+        <ul class="clean">
+          <li><strong>+1 tap</strong> before KYC: one question about what the user wants to buy. It can be skipped, and it drives everything after verification.</li>
+          <li><strong>Limit as a level.</strong> The approval screen shows a path to a higher limit, not a fixed number.</li>
+          <li><strong>A 7-day quest</strong> with a cashback cap. The deadline gives a reason to act now, and the cap keeps cost predictable.</li>
+          <li><strong>Payment schedule shown before checkout.</strong> The user sees the four payments up front, which builds trust and limits buyer's remorse.</li>
+          <li><strong>The quest continues after purchase.</strong> Its last step rewards paying on time, which points the incentive toward repayment instead of spending.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- METRICS -->
+<div class="band">
+<section id="metrics">
+  <div class="section-tag">04 · Metrics</div>
+  <h2>One metric to move.<br>Several to protect.</h2>
+  <div class="grid-3">
+    <div class="card metric ns reveal" style="grid-column: span 1;">
+      <div class="kicker">Primary metric</div>
+      <div class="m-name">D7 activation rate</div>
+      <div class="m-def">users with ≥1 completed purchase within 7 days of KYC approval ÷ users approved</div>
+      <p>Measured per cohort from the approval timestamp. Seven days matches the quest window, so the metric is the outcome the design targets.</p>
+    </div>
+    <div class="card metric reveal">
+      <div class="kicker">Secondary · quality</div>
+      <div class="m-name">First instalment paid on time</div>
+      <div class="m-def">activated users whose instalment 2 is paid by its due date ÷ activated users</div>
+      <p>Tells us whether the extra activations are healthy. This is the quest's final step, and the result I care about most after activation.</p>
+    </div>
+    <div class="card metric reveal">
+      <div class="kicker">Secondary · retention</div>
+      <div class="m-name">D30 second purchase</div>
+      <div class="m-def">users with ≥2 purchases within 30 days of approval ÷ users approved</div>
+      <p>Tells us whether the quest builds a habit or only moves a purchase earlier. A pull-forward with no lasting effect would count as a loss.</p>
+    </div>
+    <div class="card metric reveal">
+      <div class="kicker">Diagnostic</div>
+      <div class="m-name">Intent capture rate</div>
+      <div class="m-def">users answering the intent question ÷ users shown it</div>
+      <p>If fewer than 50% answer, the picks are generic and the design falls back to the current experience.</p>
+    </div>
+    <div class="card metric reveal">
+      <div class="kicker">Diagnostic</div>
+      <div class="m-name">Pick click-through</div>
+      <div class="m-def">users tapping ≥1 store pick ÷ users who see picks</div>
+      <p>Separates a problem with relevance from a problem with motivation when activation doesn't move.</p>
+    </div>
+    <div class="card metric reveal">
+      <div class="kicker">Economics</div>
+      <div class="m-name">Cost per incremental activation</div>
+      <div class="m-def">(cashback paid + ops cost) ÷ (activated in treatment − expected from control)</div>
+      <p>Cashback is only worth paying if this stays below the projected 90-day merchant-fee revenue per activated user.</p>
+    </div>
+  </div>
+
+  <div class="card reveal" style="margin-top:1.25rem;">
+    <div class="kicker">Guardrails · the test stops if any of these breach</div>
+    <div class="guard-list">
+      <div class="guard"><span class="ico">RISK</span><div><b>Late payments on instalment 2</b>: no more than 1pp worse than control. A quest that drives purchases people can't repay has failed.</div></div>
+      <div class="guard"><span class="ico">RISK</span><div><b>Average first-order value</b>: watch for users stretching to max out their limit to earn the full cashback.</div></div>
+      <div class="guard"><span class="ico">UX</span><div><b>Approval rate and KYC completion</b>: adding the intent question must not cost KYC completions. Allowed loss is 0.5pp at most.</div></div>
+      <div class="guard"><span class="ico">UX</span><div><b>Push opt-outs and uninstalls (D7)</b>: quest reminders must not feel like spam.</div></div>
+      <div class="guard"><span class="ico">COST</span><div><b>Total cashback spend</b>: a hard budget cap per cohort, checked every day.</div></div>
+      <div class="guard"><span class="ico">FRAUD</span><div><b>Refund within 14 days after cashback</b>: catches people who buy, collect the cashback, then return the item.</div></div>
+    </div>
+  </div>
+</section>
+</div>
+
+<!-- EXPERIMENT -->
+<section id="experiment">
+  <div class="section-tag">05 · Experiment plan</div>
+  <h2>Separate the design<br>from the incentive.</h2>
+  <p class="lede"><strong>Hypothesis:</strong> If newly approved users get a personalised goal with a deadline immediately after approval, D7 activation rises by at least 3pp, with no increase in late payments. <strong>Most of that lift should come from the goal and the picks, not the cashback.</strong></p>
+
+  <div class="arms">
+    <div class="card arm reveal">
+      <div class="kicker">Arm A · Control</div>
+      <div class="split">34%</div>
+      <p>The current flow: approval screen, then the store directory.</p>
+    </div>
+    <div class="card arm reveal">
+      <div class="kicker">Arm B · Quest, no cashback</div>
+      <div class="split">33%</div>
+      <p>Intent question, limit shown as a level, quest with picks, and the limit-boost step. <strong>No money offered.</strong> Measures what the design achieves alone.</p>
+    </div>
+    <div class="card arm reveal">
+      <div class="kicker">Arm C · Quest + cashback</div>
+      <div class="split">33%</div>
+      <p>Arm B plus 10% back on the first purchase, up to AED 30. The gap between B and C is the <strong>incremental value of the cashback</strong>.</p>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:1.25rem;">
+    <div class="card reveal">
+      <div class="kicker">Design</div>
+      <ul class="clean">
+        <li><strong>Unit:</strong> user, assigned at install and before the intent question, so the extra step's effect on KYC is measured too.</li>
+        <li><strong>Population:</strong> new UAE installs. Excludes users coming back to the app and anyone who arrives from a merchant checkout, since they already intend to buy.</li>
+        <li><strong>Analysis:</strong> intention-to-treat on everyone assigned, plus a secondary analysis per approved user. Two comparisons (A vs B, B vs C) with a Bonferroni correction.</li>
+        <li><strong>Segments, set in advance:</strong> acquisition channel, iOS/Android, the intent selected, and starting limit band.</li>
+      </ul>
+    </div>
+    <div class="card reveal">
+      <div class="kicker">Decision rules, set in advance</div>
+      <table class="data decision">
+        <tbody>
+          <tr><td>B beats A, C ≈ B</td><td>Ship B to everyone. The design does the work and cashback isn't needed.</td></tr>
+          <tr><td>C beats B, cost OK</td><td>Ship C with the cashback cap tuned to the cost per incremental activation.</td></tr>
+          <tr><td>C beats B, cost not OK</td><td>Ship B. Test cheaper incentives, such as a limit boost instead of cash.</td></tr>
+          <tr><td>No arm beats A</td><td>Check pick click-through and intent capture to separate a relevance problem from a motivation problem.</td></tr>
+          <tr><td>Any guardrail breached</td><td>Stop the arm whatever the lift, and find the cause before rerunning.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card reveal" style="margin-top:1.25rem;">
+    <div class="kicker">Sample size and runtime · adjust the assumptions</div>
+    <div class="calc">
+      <div>
+        <div class="field"><label for="inBase">Baseline D7 activation <output id="oBase"></output></label><input type="range" id="inBase" min="10" max="60" step="1" value="35"></div>
+        <div class="field"><label for="inMde">Minimum detectable effect (absolute) <output id="oMde"></output></label><input type="range" id="inMde" min="1" max="8" step="0.5" value="3"></div>
+        <div class="field"><label for="inDaily">Newly approved users / day <output id="oDaily"></output></label><input type="range" id="inDaily" min="200" max="5000" step="100" value="1200"></div>
+        <div class="field"><label for="inPower">Power <output id="oPower"></output></label><input type="range" id="inPower" min="0.7" max="0.95" step="0.05" value="0.8"></div>
+        <p style="font-size:.78rem;" class="mono">Two-sided test of two proportions, α = 0.05 ÷ 2 comparisons = 0.025, three equal arms.</p>
+      </div>
+      <div class="calc-out">
+        <div class="card"><div class="lbl">Users per arm</div><div class="big" id="rArm">–</div></div>
+        <div class="card"><div class="lbl">Total approved users</div><div class="big" id="rTotal">–</div></div>
+        <div class="card"><div class="lbl">Runtime</div><div class="big" id="rDays">–</div></div>
+        <div class="card"><div class="lbl">Plus quest window</div><div class="big">+7d</div></div>
+      </div>
+    </div>
+    <div class="note">The runtime is rounded up to whole weeks so every arm covers each weekday and a payday cycle. Spending in the UAE rises around the end of the month. The approved-users-per-day figure is a placeholder.</div>
+  </div>
+
+  <div style="margin-top:3rem;">
+    <div class="kicker">Rollout</div>
+    <div class="timeline">
+      <div class="card reveal"><div class="wk">Weeks 0–1</div><h3>Instrument</h3><p>Fire events for approval, intent, pick views and taps, and quest progress. Backfill real funnel numbers in place of my estimates.</p></div>
+      <div class="card reveal"><div class="wk">Weeks 1–2</div><h3>Dogfood + 5%</h3><p>Internal users first, then 5% of traffic to check that the plumbing, cashback payout and reminder timing work.</p></div>
+      <div class="card reveal"><div class="wk">Weeks 2–5</div><h3>Full A/B/C</h3><p>Run to the sample size, plus the 7-day quest window. Check guardrails daily, and don't stop early just because results look good.</p></div>
+      <div class="card reveal"><div class="wk">Week 6+</div><h3>Decide and extend</h3><p>Apply the decision rules. Next ideas: quests by category, and a second-purchase quest to lift D30.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>Ashique George · Growth teardown · <a href="index.html">← Back to portfolio</a></span>
+  <span>An independent concept, not affiliated with or endorsed by Tabby. Product names are used only to identify the app being analysed. All figures are illustrative assumptions.</span>
+</footer>
+
+<script>
+/* ---------------- FUNNEL ---------------- */
+const stages = [
+  { name: 'Install', sub: 'app opened', v: 100,
+    sees: 'Splash screen, value proposition ("split into 4, no interest"), and sign-up.',
+    friction: 'Low. Users arrive with intent, often from a merchant checkout or a referral.',
+    validate: 'Install → first open, split by acquisition channel.' },
+  { name: 'Account created', sub: 'phone + OTP', v: 80,
+    sees: 'UAE mobile number, then a 6-digit OTP.',
+    friction: 'OTP delivery delays and switching between apps. Losses are typically 15–25% across fintech apps.',
+    validate: 'OTP sent → verified, and time to OTP by carrier.' },
+  { name: 'KYC started', sub: 'Emirates ID prompt', v: 64,
+    sees: 'Request to scan Emirates ID, plus a selfie or liveness check.',
+    friction: 'The user may not have their ID with them, may be worried about privacy, or may not know why ID is needed.',
+    validate: 'Prompt shown → scan started. Drop-offs that come back within 24h vs. never.' },
+  { name: 'KYC approved', sub: 'limit assigned', v: 48,
+    sees: 'Scan and liveness check, then a credit decision and a starting limit.',
+    friction: 'Failed scans, liveness retries and declines. Largely set by regulation and vendors.',
+    validate: 'Scan → approved, split into scan failure, liveness failure and credit decline.' },
+  { name: 'First purchase ≤7d', sub: 'activation', v: 17, weak: true,
+    sees: 'An approval screen, then a store directory and category grid. Nothing tells the user what to do next.',
+    friction: 'Motivation is at its highest and the app gives no prompt, goal or reason to act now. Rewards only start after purchase.',
+    validate: 'Approved → purchase by day, with D1/D3/D7 curves. Share of first purchases that came from a merchant checkout vs. the app.' },
+  { name: 'On-time instalment 2', sub: 'trust built', v: 15,
+    sees: 'Reminder, then auto-debit on the due date.',
+    friction: 'Card expiry or insufficient funds. Generally strong once a user is active.',
+    validate: 'Instalment 2 status for the first-purchase cohort.' },
+  { name: '2nd purchase ≤30d', sub: 'habit', v: 10,
+    sees: 'Home feed, deals, and a possible limit increase.',
+    friction: 'The user has no reason to come back to the app between purchases.',
+    validate: 'Time from first to second purchase, split by whether the first payment was on time.' },
+];
+
+const chart = document.getElementById('funnel-chart');
+const detail = document.getElementById('stageDetail');
+const tbody = document.querySelector('#funnelTable tbody');
+
+stages.forEach((s, i) => {
+  const prev = i ? stages[i - 1].v : null;
+  const conv = prev ? Math.round(s.v / prev * 100) : 100;
+  const lost = prev ? prev - s.v : 0;
+  const row = document.createElement('div');
+  row.className = 'f-row' + (s.weak ? ' weak' : '');
+  row.setAttribute('role', 'listitem');
+  row.tabIndex = 0;
+  row.title = `${s.name}: ${s.v} of 100 installs` + (prev ? ` · ${conv}% of previous stage` : '');
+  row.innerHTML = `<div class="f-label">${s.name}<small>${s.sub}</small></div>
+    <div class="f-track"><div class="f-bar" data-w="${s.v}"></div></div>
+    <div class="f-val">${s.v}</div>`;
+  row.addEventListener('click', () => select(i));
+  row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
+  chart.appendChild(row);
+  if (i < stages.length - 1) {
+    const nxt = stages[i + 1];
+    const d = document.createElement('div');
+    d.className = 'f-drop' + (nxt.weak ? ' weak' : '');
+    const pct = Math.round((1 - nxt.v / s.v) * 100);
+    d.innerHTML = `<span>↓ −${s.v - nxt.v} users · ${pct}% lost${nxt.weak ? ' · largest step loss' : ''}</span>`;
+    chart.appendChild(d);
+  }
+  tbody.insertAdjacentHTML('beforeend', `<tr><td>${s.name}</td><td class="r">${s.v}</td><td class="r">${prev ? conv + '%' : '—'}</td><td class="r">${prev ? lost : '—'}</td></tr>`);
+});
+
+function select(i) {
+  const s = stages[i];
+  const prev = i ? stages[i - 1].v : null;
+  document.querySelectorAll('.f-row').forEach((r, j) => r.classList.toggle('active', j === i));
+  detail.innerHTML = `
+    <div class="kicker">Stage ${i + 1} of ${stages.length}${s.weak ? ' · <span style="color:var(--bad)">weak point</span>' : ''}</div>
+    <h3 style="font-size:1.35rem">${s.name}</h3>
+    <p class="mono" style="font-size:.75rem;color:var(--gray)">${s.v} of 100 installs${prev ? ` · ${Math.round(s.v / prev * 100)}% step conversion` : ''}</p>
+    <div class="row">What the user sees</div><p>${s.sees}</p>
+    <div class="row">Friction</div><p>${s.friction}</p>
+    <div class="row">How I'd validate</div><p>${s.validate}</p>`;
+}
+select(4);
+
+const tblToggle = document.getElementById('tblToggle');
+tblToggle.addEventListener('click', () => {
+  const t = document.getElementById('funnelTable');
+  t.hidden = !t.hidden;
+  tblToggle.setAttribute('aria-expanded', String(!t.hidden));
+  tblToggle.textContent = t.hidden ? 'Show as table ↓' : 'Hide table ↑';
+});
+
+new IntersectionObserver((entries, obs) => {
+  if (entries[0].isIntersecting) {
+    document.querySelectorAll('.f-bar').forEach(b => b.style.width = b.dataset.w + '%');
+    obs.disconnect();
+  }
+}, { threshold: 0.2 }).observe(chart);
+
+/* ---------------- PROTOTYPE ---------------- */
+const fmtDate = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+const intents = ['Electronics', 'Fashion', 'Home', 'Beauty', 'Groceries', 'Travel'];
+const catalog = {
+  Electronics: { store: 'Voltline', icon: '🎧', bg: '#E6F0FF', item: 'Wireless earbuds', price: 299, meta: 'Online · 30-min delivery in Dubai' },
+  Fashion:     { store: 'Thread & Co.', icon: '👟', bg: '#FFEDE6', item: 'Running sneakers', price: 359, meta: 'Online + Mall of the Emirates' },
+  Home:        { store: 'Nestware', icon: '🪴', bg: '#E9F7EC', item: 'Air purifier', price: 449, meta: 'Online · free delivery' },
+  Beauty:      { store: 'Glowroom', icon: '✨', bg: '#FBE8F3', item: 'Skincare set', price: 189, meta: 'Online + 12 stores in UAE' },
+  Groceries:   { store: 'FreshCart', icon: '🛒', bg: '#FFF6DB', item: 'Weekly basket', price: 240, meta: 'Delivery in 20 min' },
+  Travel:      { store: 'Skyhop', icon: '✈️', bg: '#E4F6FA', item: 'Weekend in Muscat', price: 899, meta: 'Flights + hotel bundles' },
+};
+const LIMIT = 1500;
+let picked = new Set();
+let chosen = null;
+let reminders = true;
+
+const q4 = p => (p / 4).toFixed(2);
+const cb = p => Math.min(30, p * 0.10).toFixed(2);
+
+function picks() {
+  const keys = picked.size ? [...picked] : ['Electronics', 'Fashion', 'Home'];
+  const extra = intents.filter(k => !keys.includes(k));
+  return [...keys, ...extra].slice(0, 3).map(k => ({ k, ...catalog[k] }));
+}
+
+const welcome = (next) => `
+  <div class="logo-blob">÷4</div>
+  <h5>Shop now.<br>Pay in 4.<br>No interest.</h5>
+  <p class="sub">Split any purchase into 4 payments at thousands of stores across the UAE.</p>
+  <div class="hero-art"><div class="seg">25%</div><div class="seg">25%</div><div class="seg">25%</div><div class="seg">25%</div></div>
+  <div class="spacer"></div>
+  <button class="a-btn hotspot" data-go="${next}">Get started</button>`;
+
+const phoneOtp = (next) => `
+  <button class="a-back" data-back>←</button>
+  <h5>Enter the code</h5>
+  <p class="sub">Sent to +971 50 ••• 4821</p>
+  <div class="otp"><span class="f">4</span><span class="f">8</span><span class="f">2</span><span class="f">0</span><span class="f">1</span><span class="f">6</span></div>
+  <p class="sub" style="font-size:12px">Resend in 0:24</p>
+  <div class="spacer"></div>
+  <button class="a-btn hotspot" data-go="${next}">Verify</button>`;
+
+const eid = (next, reassure) => `
+  <button class="a-back" data-back>←</button>
+  <h5>Scan your Emirates ID</h5>
+  <p class="sub">We're required to verify your identity before you can pay later.</p>
+  <div class="scan"><div class="frame">Front of card</div><div class="laser"></div></div>
+  ${reassure ? `
+  <div class="tip">⏱️ <span>Takes about 40 seconds. No impact on your credit score.</span></div>
+  <div class="tip">🔒 <span>Encrypted, and only used for verification.</span></div>` : ''}
+  <div class="spacer"></div>
+  <button class="a-btn hotspot" data-go="${next}">Scan & verify</button>`;
+
+const flows = {
+  current: [
+    { key: 'welcome', render: () => welcome(1),
+      k: 'Screen 1 · Welcome', t: 'A clear value proposition', w: 'The welcome screen is clear: split in 4, no interest. No issues here. The trouble starts later.', tags: [['Install → open', '']] },
+    { key: 'otp', render: () => phoneOtp(2),
+      k: 'Screen 2 · Phone + OTP', t: 'Standard phone verification', w: 'An expected step that users accept. Faster OTP delivery would help, but it isn\'t the biggest opportunity.', tags: [['Account created', '']] },
+    { key: 'eid', render: () => eid(3, false),
+      k: 'Screen 3 · Emirates ID', t: 'KYC with no context', w: 'The screen asks for the ID without saying how long it takes or whether it affects credit. It\'s a small gap. I\'d fix it with copy rather than make it the main project.', tags: [['KYC friction', 'bad']] },
+    { key: 'approved', render: () => `
+        <div class="big-check">✓</div>
+        <h5 class="center">You're all set!</h5>
+        <p class="sub center">Your spending limit</p>
+        <div class="center" style="font-family:Syne;font-weight:800;font-size:34px;margin-bottom:6px">AED ${LIMIT.toLocaleString()}</div>
+        <p class="sub center">Look for us at checkout in your favourite stores.</p>
+        <div class="spacer"></div>
+        <button class="a-btn hotspot" data-go="4">Start shopping</button>`,
+      k: 'Screen 4 · Approved', t: 'The moment of peak intent…', w: 'The user has just finished the hardest step and is as motivated as they will be. The screen shows a fixed number and the vague instruction to "look for us at checkout". There\'s no goal or deadline, and the limit is never presented as something that can grow.', tags: [['Missed moment', 'bad']] },
+    { key: 'home', render: () => `
+        <h5 style="font-size:19px">Discover</h5>
+        <div class="search">🔍 Search stores & brands</div>
+        <div class="cat-grid">
+          <div><b>📱</b>Tech</div><div><b>👗</b>Fashion</div><div><b>🏠</b>Home</div><div><b>💄</b>Beauty</div>
+          <div><b>🛒</b>Grocery</div><div><b>✈️</b>Travel</div><div><b>🎮</b>Gaming</div><div><b>⋯</b>More</div>
+        </div>
+        <div class="banner">Shop at 1000s of stores with Pay in 4 →</div>
+        <div class="deadend">⚠ Dead end: no goal, no personal picks, and nothing to do in the next 7 days. Most users close the app here and never come back to buy.</div>`,
+      k: 'Screen 5 · Home', t: '…followed by a directory', w: 'The user arrives at a generic category grid. Everyone sees the same thing whatever they came to buy. Activation now depends on the user running into Tabby at a checkout by chance. This is the weak point.', tags: [['D7 activation lost', 'bad'], ['31 of 48 verified users', 'bad']] },
+  ],
+  proposed: [
+    { key: 'welcome', render: () => welcome(1),
+      k: 'Screen 1 · Welcome', t: 'Same opening', w: 'Kept unchanged on purpose. The fix belongs after approval, and leaving the opening alone makes the test clean.', tags: [['Unchanged', '']] },
+    { key: 'otp', render: () => phoneOtp(2),
+      k: 'Screen 2 · Phone + OTP', t: 'Same verification', w: 'Unchanged.', tags: [['Unchanged', '']] },
+    { key: 'intent', render: () => `
+        <button class="a-back" data-back>←</button>
+        <h5>What are you shopping for?</h5>
+        <p class="sub">Pick one or more and we'll show you stores to start with. Takes 2 seconds.</p>
+        <div class="chips">${intents.map(i => `<button class="chip ${picked.has(i) ? 'on' : ''}" data-chip="${i}">${catalog[i].icon} ${i}</button>`).join('')}</div>
+        <div class="spacer"></div>
+        <button class="a-btn ${picked.size ? 'hotspot' : ''}" data-go="3" ${picked.size ? '' : 'disabled'}>Continue</button>
+        <button class="a-btn ghost" data-go="3" data-skip>Skip for now</button>`,
+      k: 'Screen 3 · Intent (new)', t: 'One question, used later', w: 'Asked while the user is still engaged and before KYC, so every intent screen stays an optional tap. The answer personalises the picks after approval. The control arm will tell us whether this costs any KYC starts. <em>Try selecting a category: the store picks change.</em>', tags: [['New step', 'good'], ['Guardrail: KYC start rate', '']] },
+    { key: 'eid', render: () => eid(4, true),
+      k: 'Screen 4 · Emirates ID', t: 'KYC with reassurance', w: 'The same scan, with two lines of copy covering time and credit-score impact, the two main reasons users hesitate. Copy is cheap to change, so I bundled it in.', tags: [['Copy-only change', 'good']] },
+    { key: 'quest', render: () => `
+        <div class="limit">
+          <div class="l1">You're approved · ready to spend</div>
+          <div class="l2">AED ${LIMIT.toLocaleString()}</div>
+          <div class="l3">Level 1 · pay on time to unlock AED 2,500</div>
+        </div>
+        <div class="quest">
+          <div class="qh"><span class="qt">🎯 Starter Quest</span><span class="timer">6d 23h left</span></div>
+          <div class="qbar"><i style="width:33%"></i></div>
+          <div class="qi done"><span class="dot">✓</span><span class="tx">Verify your identity</span></div>
+          <div class="qi next"><span class="dot"></span><span>Make your first purchase by ${fmtDate(addDays(7))}<span class="rw">10% back, up to AED 30</span></span></div>
+          <div class="qi"><span class="dot"></span><span>Pay your 2nd instalment on time<span class="rw">Unlock limit boost to AED 2,500</span></span></div>
+        </div>
+        <div class="spacer"></div>
+        <button class="a-btn hotspot" data-go="5">See picks for you</button>`,
+      k: 'Screen 5 · Approval → Quest', t: 'Turning approval into a goal', w: 'The limit is framed as <strong>level 1</strong> with a visible way to raise it. The quest gives a deadline, a capped reward, and a final step that rewards paying on time, not spending more. The user can see the rewards loop before they have bought anything.', tags: [['D7 activation ↑', 'good'], ['On-time rate ↑', 'good']] },
+    { key: 'picks', render: () => `
+        <button class="a-back" data-back>←</button>
+        <h5 style="font-size:20px">Picked for you</h5>
+        <p class="sub">${picked.size ? 'Based on: ' + [...picked].join(', ') : 'Popular with new members in Dubai'}</p>
+        <div class="sec-l">Start your quest here</div>
+        ${picks().map(p => `
+          <button class="store" data-pick="${p.k}">
+            <div class="ic" style="background:${p.bg}">${p.icon}</div>
+            <div>
+              <div class="nm">${p.store}</div>
+              <div class="meta">${p.item} · ${p.meta}</div>
+              <div class="split">AED ${p.price} → 4 × AED ${q4(p.price)}</div>
+              <div class="cb">+ AED ${cb(p.price)} back with your quest</div>
+            </div>
+          </button>`).join('')}
+        <p class="sub" style="font-size:11px;margin-top:4px">Tap a store to continue.</p>`,
+      k: 'Screen 6 · Personal picks', t: 'Three choices, not a directory', w: 'Three stores matched to the intent the user chose, each with the instalment amount and the cashback already worked out. Showing "4 × AED 74.75" makes the decision feel smaller than "AED 299". Tap-through here is a diagnostic metric, and it tells relevance problems apart from motivation problems.', tags: [['Pick CTR (diagnostic)', '']] },
+    { key: 'checkout', render: () => {
+        const p = chosen || picks()[0];
+        return `
+        <button class="a-back" data-back>←</button>
+        <h5 style="font-size:20px">Review your plan</h5>
+        <div class="product"><div class="ic" style="background:${p.bg}">${p.icon}</div><div><div style="font-weight:700;font-size:13.5px">${p.item}</div><div style="font-size:11.5px;color:#7A7A93">${p.store}</div><div style="font-weight:700;margin-top:2px">AED ${p.price}.00</div></div></div>
+        <div class="sched">
+          <div><span>Today</span><span>AED ${q4(p.price)}</span></div>
+          <div><span>${fmtDate(addDays(14))}</span><span>AED ${q4(p.price)}</span></div>
+          <div><span>${fmtDate(addDays(28))}</span><span>AED ${q4(p.price)}</span></div>
+          <div><span>${fmtDate(addDays(42))}</span><span>AED ${q4(p.price)}</span></div>
+        </div>
+        <div class="cashback">🎯 Quest reward: AED ${cb(p.price)} back after this purchase</div>
+        <p class="sub" style="font-size:11px">No interest. No fees if you pay on time. Uses AED ${p.price} of your AED ${LIMIT.toLocaleString()} limit.</p>
+        <div class="spacer"></div>
+        <button class="a-btn hotspot" data-go="7">Pay AED ${q4(p.price)} today</button>`; },
+      k: 'Screen 7 · Plan preview', t: 'Showing the full commitment', w: 'All four payment dates appear before the user pays. This is the responsible-lending part of the design: clear dates reduce buyer\'s remorse and late payments. The order-value guardrail watches whether users stretch toward the cashback cap.', tags: [['Guardrail: late payments', ''], ['Guardrail: order value', '']] },
+    { key: 'done', render: () => {
+        const p = chosen || picks()[0];
+        return `
+        <div class="big-check">✓</div>
+        <h5 class="center" style="font-size:20px">Quest step complete!</h5>
+        <p class="sub center">AED ${cb(p.price)} cashback is on its way.</p>
+        <div class="quest">
+          <div class="qh"><span class="qt">🎯 Starter Quest</span><span class="timer" style="color:#0B7A3B;background:#E7F8EE">2 of 3</span></div>
+          <div class="qbar"><i style="width:66%"></i></div>
+          <div class="qi done"><span class="dot">✓</span><span class="tx">Verify your identity</span></div>
+          <div class="qi done"><span class="dot">✓</span><span class="tx">Make your first purchase</span></div>
+          <div class="qi next"><span class="dot"></span><span>Pay AED ${q4(p.price)} on ${fmtDate(addDays(14))}<span class="rw">Unlock limit boost to AED 2,500</span></span></div>
+        </div>
+        <div class="toggle-row"><span>Remind me 2 days before</span><span class="tgl ${reminders ? '' : 'off'}" data-tgl></span></div>
+        <div class="spacer"></div>
+        <button class="a-btn" data-restart>↺ Restart prototype</button>`; },
+      k: 'Screen 8 · Next step', t: 'The quest continues past purchase', w: 'The next goal is repayment, not another purchase. Reminders are on by default with a clear toggle. This makes the incentive count toward D30 retention and on-time payment, not only D7 activation.', tags: [['On-time instalment 2', 'good'], ['D30 2nd purchase', 'good']] },
+  ],
+};
+
+let flow = 'proposed';
+let idx = 0;
+const seen = { current: new Set([0]), proposed: new Set([0]) };
+const screenEl = document.getElementById('screen');
+const stepsEl = document.getElementById('steps');
+
+function render() {
+  const s = flows[flow][idx];
+  seen[flow].add(idx);
+  screenEl.innerHTML = `<div class="sbar"><span>9:41</span><span>●●● ⌁ ▮</span></div><div class="sc">${s.render()}</div>`;
+  document.getElementById('annKicker').textContent = s.k;
+  document.getElementById('annTitle').textContent = s.t;
+  document.getElementById('annWhy').innerHTML = s.w;
+  document.getElementById('annTags').innerHTML = s.tags.map(([t, c]) => `<span class="pill ${c ? 'tag-' + c : ''}">${t}</span>`).join('');
+  stepsEl.innerHTML = flows[flow].map((_, i) => `<button class="${i === idx ? 'on' : ''} ${seen[flow].has(i) ? 'seen' : ''}" data-step="${i}" aria-label="Screen ${i + 1}">${i + 1}</button>`).join('');
+  document.getElementById('prevBtn').disabled = idx === 0;
+  document.getElementById('nextBtn').textContent = idx === flows[flow].length - 1 ? '↺ Restart' : 'Next screen →';
+}
+
+function go(i) { idx = Math.max(0, Math.min(flows[flow].length - 1, i)); render(); }
+
+screenEl.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-back],[data-chip],[data-pick],[data-restart],[data-tgl]');
+  if (!t || t.disabled) return;
+  if (t.dataset.chip) {
+    const c = t.dataset.chip;
+    picked.has(c) ? picked.delete(c) : picked.add(c);
+    render(); return;
+  }
+  if (t.dataset.pick) { chosen = { k: t.dataset.pick, ...catalog[t.dataset.pick] }; go(6); return; }
+  if ('skip' in t.dataset) picked.clear();
+  if ('tgl' in t.dataset) { reminders = !reminders; render(); return; }
+  if ('restart' in t.dataset) { picked.clear(); chosen = null; go(0); return; }
+  if ('back' in t.dataset) { go(idx - 1); return; }
+  go(+t.dataset.go);
+});
+stepsEl.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) go(+b.dataset.step); });
+document.getElementById('prevBtn').addEventListener('click', () => go(idx - 1));
+document.getElementById('nextBtn').addEventListener('click', () => {
+  if (idx === flows[flow].length - 1) { picked.clear(); chosen = null; go(0); return; }
+  go(idx + 1);
+});
+
+function setFlow(f) {
+  flow = f; idx = 0; picked.clear(); chosen = null;
+  document.getElementById('btnCurrent').classList.toggle('on', f === 'current');
+  document.getElementById('btnProposed').classList.toggle('on', f === 'proposed');
+  document.getElementById('btnCurrent').setAttribute('aria-selected', f === 'current');
+  document.getElementById('btnProposed').setAttribute('aria-selected', f === 'proposed');
+  render();
+}
+document.getElementById('btnCurrent').addEventListener('click', () => setFlow('current'));
+document.getElementById('btnProposed').addEventListener('click', () => setFlow('proposed'));
+render();
+
+/* ---------------- SAMPLE SIZE ---------------- */
+// Inverse standard normal CDF (Acklam's approximation)
+function zInv(p) {
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+  const pl = 0.02425;
+  let q, r;
+  if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  q = p - 0.5; r = q * q;
+  return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+const $ = id => document.getElementById(id);
+function calc() {
+  const p1 = +$('inBase').value / 100, mde = +$('inMde').value / 100, daily = +$('inDaily').value, power = +$('inPower').value;
+  const p2 = Math.min(0.99, p1 + mde);
+  const alpha = 0.05 / 2; // Bonferroni across 2 comparisons
+  const za = zInv(1 - alpha / 2), zb = zInv(power);
+  const n = Math.ceil((za + zb) ** 2 * (p1 * (1 - p1) + p2 * (1 - p2)) / (mde ** 2));
+  const total = n * 3;
+  const days = Math.ceil(total / daily);
+  const weeks = Math.max(1, Math.ceil(days / 7));
+  $('oBase').textContent = Math.round(p1 * 100) + '%';
+  $('oMde').textContent = '+' + (mde * 100).toFixed(1) + 'pp';
+  $('oDaily').textContent = daily.toLocaleString();
+  $('oPower').textContent = Math.round(power * 100) + '%';
+  $('rArm').textContent = n.toLocaleString();
+  $('rTotal').textContent = total.toLocaleString();
+  $('rDays').textContent = weeks + (weeks === 1 ? ' wk' : ' wks');
+  $('rDays').title = `${days} days of enrolment, rounded up to full weeks`;
+}
+['inBase', 'inMde', 'inDaily', 'inPower'].forEach(id => $(id).addEventListener('input', calc));
+calc();
+
+/* ---------------- REVEAL ---------------- */
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } }), { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>
